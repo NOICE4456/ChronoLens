@@ -14,7 +14,9 @@ import {
 } from './lib/constants';
 import { clamp, computeCurve, findOpenSpot, getHandlePoint } from './lib/geometry';
 import { buildReviewMarkdown } from './lib/markdown';
+import { getDesktopBridge } from './lib/desktopBridge';
 import { loadPersistedState, savePersistedState } from './lib/storage';
+import type { DesktopSearchResult } from './types/bridge';
 import type {
   CanvasEdge,
   CaseWorkspace,
@@ -30,6 +32,7 @@ import type {
 import { Canvas, type CanvasHandle } from './components/Canvas';
 import { ExportModal } from './components/ExportModal';
 import { Inspector } from './components/Inspector';
+import { LocalDataModal } from './components/LocalDataModal';
 import { ResetModal } from './components/ResetModal';
 import { TimelineSidebar } from './components/TimelineSidebar';
 import { Toasts, type ToastItem, type ToastTone } from './components/Toasts';
@@ -56,6 +59,10 @@ export default function App() {
   const [cursorMinute, setCursorMinute] = useState(1);
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
   const [modal, setModal] = useState<'export' | 'reset' | null>(null);
+  const [localDataOpen, setLocalDataOpen] = useState(false);
+  const [storageBackend, setStorageBackend] = useState<
+    'loading' | 'sqlite' | 'localStorage'
+  >(() => (getDesktopBridge() ? 'loading' : 'localStorage'));
   const [fitSignal, setFitSignal] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeqRef = useRef(0);
@@ -101,19 +108,71 @@ export default function App() {
   );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => savePersistedState(persisted), 100);
-    return () => window.clearTimeout(timer);
-  }, [persisted]);
+    const bridge = getDesktopBridge();
+    if (!bridge) {
+      setStorageBackend('localStorage');
+      return;
+    }
+    let cancelled = false;
+    bridge
+      .loadState()
+      .then(({ state }) => {
+        if (cancelled) return;
+        setPersisted(state);
+        setStorageBackend('sqlite');
+      })
+      .catch((error: unknown) => {
+        console.error('[ChronoLens] Failed to load desktop database', error);
+        if (cancelled) return;
+        setStorageBackend('localStorage');
+        pushToast('桌面数据库连接失败，已临时使用浏览器存储', 'warning');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pushToast]);
 
   useEffect(() => {
-    const flush = () => savePersistedState(persistedRef.current);
+    if (storageBackend === 'loading') return;
+    const timer = window.setTimeout(() => {
+      if (storageBackend === 'sqlite') {
+        const bridge = getDesktopBridge();
+        if (bridge) {
+          bridge.saveState(persisted).catch((error: unknown) => {
+            console.error('[ChronoLens] Failed to save to desktop database', error);
+            savePersistedState(persistedRef.current);
+            setStorageBackend('localStorage');
+            pushToast('本地 SQLite 保存失败，已回退到浏览器存储', 'warning');
+          });
+          return;
+        }
+      }
+      savePersistedState(persisted);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [persisted, storageBackend, pushToast]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (storageBackend === 'sqlite') {
+        try {
+          getDesktopBridge()?.saveStateSync(persistedRef.current);
+        } catch (error) {
+          console.error('[ChronoLens] Failed to flush desktop database', error);
+        }
+        return;
+      }
+      if (storageBackend === 'localStorage') {
+        savePersistedState(persistedRef.current);
+      }
+    };
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', flush);
     return () => {
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('beforeunload', flush);
     };
-  }, []);
+  }, [storageBackend]);
 
   const placedEventNodeIds = useMemo(() => {
     const map = new Map<string, string>();
@@ -582,14 +641,98 @@ export default function App() {
     pushToast('已重置当前 Case 的示例数据', 'success');
   };
 
+  const handleLocateSearchResult = (result: DesktopSearchResult) => {
+    setLocalDataOpen(false);
+    const sameCase = persistedRef.current.activeCaseId === result.caseId;
+    if (!sameCase) {
+      setPersisted((prev) =>
+        CASES.some((item) => item.id === result.caseId)
+          ? { ...prev, activeCaseId: result.caseId }
+          : prev,
+      );
+      setSelection(emptySelection());
+      setActiveEventId(null);
+      setCursorMinute(1);
+      setFitSignal((value) => value + 1);
+    }
+    // 等 Case 切换与画布重绘完成后，再选中并居中目标节点。
+    window.setTimeout(
+      () => {
+        const ws = persistedRef.current.workspaces[result.caseId];
+        const def = getCaseDefinition(result.caseId);
+        if (!ws || !def) return;
+        if (result.entityType === 'event') {
+          const event = def.events.find((item) => item.id === result.entityId);
+          const node = ws.nodes.find(
+            (item) => item.nodeType === 'event' && item.eventId === result.entityId,
+          );
+          if (event) {
+            setCursorMinute(event.offsetMinute);
+            setActiveEventId(event.id);
+          }
+          if (node) {
+            setSelection({ nodeIds: [node.id], edgeId: null, eventId: null });
+            setActiveEventId(event?.id ?? null);
+            canvasRef.current?.focusNode(node.id);
+            pushToast(`已定位证据节点「${event?.title ?? result.title}」`, 'success');
+          } else {
+            setSelection({ nodeIds: [], edgeId: null, eventId: result.entityId });
+            pushToast(`事件「${result.title}」尚未加入画布，已在时间线中定位`, 'info');
+          }
+          return;
+        }
+        const node = ws.nodes.find((item) => item.id === result.entityId);
+        if (!node) {
+          pushToast('该条目已不在画布中', 'info');
+          return;
+        }
+        setActiveEventId(null);
+        setSelection({ nodeIds: [node.id], edgeId: null, eventId: null });
+        canvasRef.current?.focusNode(node.id);
+        pushToast(`已定位「${result.title}」`, 'success');
+      },
+      sameCase ? 0 : 280,
+    );
+  };
+
   const exportMarkdown = useMemo(() => {
     if (modal !== 'export') return '';
     return buildReviewMarkdown(caseDef, workspace, persisted.recording);
   }, [modal, caseDef, workspace, persisted.recording]);
 
+  const handleSaveExportToDisk = async (): Promise<string | null> => {
+    const bridge = getDesktopBridge();
+    if (!bridge) return null;
+    try {
+      const markdown = buildReviewMarkdown(caseDef, workspace, persisted.recording);
+      const result = await bridge.saveExport({
+        filename: `${caseDef.code}-review.md`,
+        content: markdown,
+      });
+      pushToast(`复盘已保存：${result.filename}`, 'success');
+      return result.filePath;
+    } catch (error) {
+      pushToast(
+        `保存复盘失败：${error instanceof Error ? error.message : String(error)}`,
+        'warning',
+      );
+      return null;
+    }
+  };
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (modal) return;
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === 'k'
+      ) {
+        if (!modal && !localDataOpen) {
+          event.preventDefault();
+          setLocalDataOpen(true);
+        }
+        return;
+      }
+      if (modal || localDataOpen) return;
       if (event.key === 'Escape') {
         if (selection.nodeIds.length || selection.edgeId || selection.eventId) {
           event.preventDefault();
@@ -652,6 +795,7 @@ export default function App() {
           onSliceClick={handleSliceClick}
           onEventClick={handleTimelineEventClick}
           onAddEvent={(eventId) => addEventToCanvas(eventId)}
+          onOpenLocalData={() => setLocalDataOpen(true)}
         />
 
         <section className="relative flex min-h-0 min-w-0 flex-1">
@@ -660,7 +804,7 @@ export default function App() {
             caseDef={caseDef}
             workspace={workspace}
             selection={selection}
-            disabled={modal !== null}
+            disabled={modal !== null || localDataOpen}
             fitSignal={fitSignal}
             timelineSeedNodeIds={timelineLink.seedNodeIds}
             timelineLinkedNodeIds={timelineLink.linkedNodeIds}
@@ -705,6 +849,13 @@ export default function App() {
         caseTitle={caseDef.title}
         onCancel={() => setModal(null)}
         onConfirm={handleConfirmReset}
+      />
+      <LocalDataModal
+        open={localDataOpen}
+        onClose={() => setLocalDataOpen(false)}
+        onToast={pushToast}
+        onSaveExport={handleSaveExportToDisk}
+        onSelectResult={handleLocateSearchResult}
       />
       <Toasts toasts={toasts} />
     </div>

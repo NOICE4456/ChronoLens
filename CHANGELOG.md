@@ -2,6 +2,49 @@
 
 记录 ChronoLens 的重要变更、验证结果与后续计划。版本号遵循语义化版本，格式参考 Keep a Changelog。
 
+## [v1.2.0] - 2026-12-18
+
+桌面端落地：Electron 壳层 + SQLite（WAL / FTS5）本地底座 + IPC + 目录规范。
+
+### 新增
+
+- **Electron 桌面壳层**（`electron/main.ts`）：单实例锁、窗口尺寸与最小尺寸约束、外链经系统浏览器打开并拦截页内导航、开发态 `F12` 开发者工具、渲染进程 `contextIsolation: true` / `nodeIntegration: false` / `sandbox: true`；默认关闭硬件加速（`CHRONOLENS_ENABLE_GPU=1` 可开启），避免 Windows 远程桌面 / 受限环境 GPU 进程崩溃导致白屏。
+- **受控 IPC 桥**（`electron/preload.ts`、`electron/ipc.ts`、`src/types/bridge.ts`、`src/lib/desktopBridge.ts`）：仅暴露 `window.chronolens` 白名单方法。
+  - `app:info`：版本、运行时、SQLite 状态、表计数与数据目录；
+  - `state:load` / `state:save` / `state:save-sync`：读取、异步保存与退出前同步刷新状态；
+  - `search:query`：FTS5 trigram 全文搜索（少于 3 字自动 LIKE 兜底）；
+  - `db:backup`：`VACUUM INTO` 生成带时间戳快照；
+  - `export:save`：Markdown 复盘写入 `exports/` 并自动去重文件名；
+  - `app:open-dir`：打开数据 / 备份 / 导出 / 附件 / 日志目录。
+- **SQLite 本地底座**（`electron/db.ts`）：基于 Node 内置 `node:sqlite`，启用 WAL、外键与 `busy_timeout`；`schema_migrations` 版本化迁移（`initial_schema` 创建 `cases`、`slices`、`events`、`nodes`、`edges`、`settings` 与 FTS5 虚拟表 `search_fts`）；首次启动写入两套 Case 种子数据并增量补齐；保存时事务内整 Case 重写并同步重建搜索索引。
+- **目录规范与日志**（`electron/paths.ts`、`electron/logger.ts`）：默认数据目录为 Electron `userData`（Windows：`%APPDATA%\ChronoLens`），支持 `CHRONOLENS_DATA_DIR` 覆盖；统一 `chronolens.db`（含 `-wal` / `-shm`）、`backups/`、`exports/`、`attachments/`、`logs/main.log`。
+- **双通道存储与回退**（`src/App.tsx`）：桌面端优先经 IPC 读写 SQLite，120ms 防抖保存，`pagehide` / `beforeunload` 同步刷新；SQLite 加载或保存失败时自动回退 `localStorage` 并 Toast 提示；纯浏览器模式保持原 `localStorage` 行为。
+- **本地数据面板**（`src/components/LocalDataModal.tsx`）：侧栏搜索按钮或 `Ctrl+K` 打开；展示 SQLite 版本 / WAL / FTS5 / 表计数 / 数据目录结构；支持全文搜索、点击搜索结果自动切换 Case 并选中定位画布节点或时间线事件、数据库备份、保存复盘与打开各目录。
+- **桌面脚本与打包**（`scripts/`、`electron-builder.yml`、`package.json`）：`desktop:setup` / `desktop:dev` / `desktop:start` / `desktop:pack` / `desktop:dist` / `desktop:e2e`；Windows NSIS 配置（非一键安装、可选安装目录、桌面与开始菜单快捷方式）；Vite `base: './'` 以支持 `file://` 加载；`tsconfig` 纳入 `electron/` 类型检查。
+- **文档与截图**：新增 `docs/screenshots/local-data.png`，README 更新到 v1.2.0 并补充桌面端、IPC、目录规范说明。
+- **界面字号整体 +2px**：`src/` 下 9 个组件的 123 处 `text-[Npx]` 与 `src/index.css` 的 19 处 `font-size` 全部上调 2px（正文 13→15px、按钮 11.5→13.5px、标签 9–10px→11–12px 等）；同步将节点卡高度放宽为 `event 172 / hypothesis 178 / conclusion 174`，避免放大后的文字挤压与裁切。
+
+### 验证
+
+- `npm run build`：`tsc --noEmit` 与 Vite 生产构建通过。
+- `npm run electron:build`：esbuild 打包 `dist-electron/main.cjs` 与 `preload.cjs` 通过。
+- `npm run desktop:e2e`（真实启动 Electron 45.8.2，6 项全部通过、`main.log` 零 ERROR）：
+  1. `desktop-bootstrap-from-sqlite`：`file://` 加载构建产物、`window.chronolens` 就绪、SQLite 3.54.1 / WAL / FTS5 ON、2 个 Case / 13 节点 / 12 连线、7 张表 + `search_fts`、`backups/exports/attachments/logs` 目录与 `-wal` / `-shm` 文件齐全；
+  2. `local-data-modal-fts5-and-like-search`：面板展示 SQLite 3.54.1 / WAL / FTS5 / 目录规范；`数据库游标` 走 FTS5 命中 2 条、`游标` 走 LIKE 兜底 3 条；备份生成 13 节点快照；复盘写入 `exports/CH-2026-014-review.md`（2805 字符，含 Mermaid）；
+  3. `ipc-save-persists-to-sqlite`：通过 UI 新建假设并编辑字段，校验 `nodes` 行、`settings`（`active_case_id` / `recording`）、`search_fts` 索引与 `loadState` 返回；
+  4. `search-result-click-locates-node`：同 Case 搜索结果定位结论节点；跨 Case 搜索结果自动切换到 `CH-2026-009` 并选中假设卡；
+  5. `graceful-close-and-flush`：关闭应用后 `main.log` 含 `SQLite ready` / `IPC handlers registered` / `SQLite closed` 且无错误，数据落盘；
+  6. `relaunch-restores-sqlite-state`：重启后恢复 8 个画布节点 / 14 个总节点与 1 份备份。
+- `electron-builder --dir` 打包通过并生成 `ChronoLens.exe` + `app.asar`；对打包后的 exe 冒烟启动：`packaged: true`、`file:///.../app.asar/dist/index.html`、WAL / FTS5 正常、13 个种子节点。
+- 字号 +2px 后在 1440×900 与 1280×800 视口启动 Electron 实测主工作台、详情抽屉、本地数据面板与 Markdown 复盘预览：无页面横向溢出、节点文字完整；`npm run desktop:e2e` 6 项回归再次全部通过。
+
+### 已知边界
+
+- 真实系统级采集（窗口钩子、文件监听、剪贴板轮询、截图、OCR）仍未接入，时间线事件仍为内置 Mock Case；`attachments/` 仅预留目录。
+- 保存策略为当前 Case 全量重写，数据规模增大后可改为增量更新。
+- 全文搜索索引未覆盖时间切片（slices）；搜索结果只读展示，点击定位仅针对已有节点或时间线事件。
+- 未配置应用图标与代码签名，打包默认使用 Electron 图标。
+
 ## [v1.1.0] - 2026-12-18
 
 界面视觉改版：白色、扁平、低饱和、去光效。

@@ -5,6 +5,7 @@ import {
   Crosshair,
   GripVertical,
   Plus,
+  Search,
 } from 'lucide-react';
 import { clamp } from '../lib/geometry';
 import {
@@ -31,6 +32,7 @@ interface TimelineSidebarProps {
   onSliceClick: (sliceId: string) => void;
   onEventClick: (event: TimelineEvent, placedNodeId?: string) => void;
   onAddEvent: (eventId: string) => void;
+  onOpenLocalData: () => void;
 }
 
 export function TimelineSidebar({
@@ -44,6 +46,7 @@ export function TimelineSidebar({
   onSliceClick,
   onEventClick,
   onAddEvent,
+  onOpenLocalData,
 }: TimelineSidebarProps) {
   const duration = caseDef.durationMinutes;
   const safeCursor = clamp(cursorMinute, 0, duration);
@@ -55,27 +58,38 @@ export function TimelineSidebar({
   return (
     <aside className="timeline-sidebar flex w-[336px] shrink-0 flex-col border-r border-line">
       <div className="border-b border-line px-4 pb-3.5 pt-3.5">
-        <div className="flex items-center gap-2">
-          <span className="grid h-6 w-6 place-items-center rounded-lg border border-accent-line bg-accent-soft text-accent">
-            <Clock3 size={13} />
-          </span>
-          <h2 className="text-[12.5px] font-bold tracking-wide text-ink">
-            时间切片
-          </h2>
-          <span className="ml-0.5 font-mono text-[10.5px] font-semibold text-muted">
-            {caseDef.slices.length}/{caseDef.events.length}
-          </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="grid h-6 w-6 place-items-center rounded-lg border border-accent-line bg-accent-soft text-accent">
+              <Clock3 size={13} />
+            </span>
+            <h2 className="text-[14.5px] font-bold tracking-wide text-ink">
+              时间切片
+            </h2>
+            <span className="ml-0.5 font-mono text-[12.5px] font-semibold text-muted">
+              {caseDef.slices.length}/{caseDef.events.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenLocalData}
+            title="本地数据与全文搜索 (Ctrl+K)"
+            aria-label="打开本地数据与搜索"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink-2 transition-colors hover:border-line-strong hover:bg-panel-2 hover:text-ink"
+          >
+            <Search size={13} />
+          </button>
         </div>
-        <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
           拖动游标或点击切片，联动高亮画布中的证据与相邻节点。
         </p>
 
         <div className="mt-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[9.5px] font-bold uppercase tracking-[0.17em] text-muted">
+            <span className="text-[11.5px] font-bold uppercase tracking-[0.17em] text-muted">
               时间游标 / Cursor
             </span>
-            <span className="rounded-md border border-accent-line bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-bold text-accent">
+            <span className="rounded-md border border-accent-line bg-accent-soft px-2 py-0.5 font-mono text-[13px] font-bold text-accent">
               {cursorLabel}
             </span>
           </div>
@@ -118,7 +132,7 @@ export function TimelineSidebar({
               aria-label="时间游标"
             />
           </div>
-          <div className="mt-0.5 flex items-center justify-between font-mono text-[9.5px] text-muted">
+          <div className="mt-0.5 flex items-center justify-between font-mono text-[11.5px] text-muted">
             <span>{caseDef.timeStartLabel}</span>
             <span className="whitespace-nowrap text-muted">拖动联动画布</span>
             <span>{caseDef.timeEndLabel}</span>
@@ -146,26 +160,26 @@ export function TimelineSidebar({
                 <div className="flex items-center gap-2">
                   <span className="slice-index">S{slice.order}</span>
                   <span
-                    className={`font-mono text-[10.5px] font-semibold ${
+                    className={`font-mono text-[12.5px] font-semibold ${
                       isActive ? 'text-ink' : 'text-ink-2'
                     }`}
                   >
                     {sliceRangeLabel(caseDef, slice.startMinute, slice.endMinute)}
                   </span>
-                  <span className="rounded border border-line bg-panel px-1.5 py-px font-mono text-[9px] text-muted">
+                  <span className="rounded border border-line bg-panel px-1.5 py-px font-mono text-[11px] text-muted">
                     {formatSliceDuration(slice.startMinute, slice.endMinute)}
                   </span>
-                  <span className="ml-auto flex items-center gap-1.5 font-mono text-[9.5px] text-muted">
+                  <span className="ml-auto flex items-center gap-1.5 font-mono text-[11.5px] text-muted">
                     {sliceEvents.length}
                     {isActive && (
                       <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                     )}
                   </span>
                 </div>
-                <div className="mt-1.5 pl-[32px] text-[12px] font-bold tracking-tight text-ink">
+                <div className="mt-1.5 pl-[32px] text-[14px] font-bold tracking-tight text-ink">
                   {slice.title}
                 </div>
-                <div className="mt-0.5 pl-[32px] text-[10.5px] leading-snug text-muted">
+                <div className="mt-0.5 pl-[32px] text-[12.5px] leading-snug text-muted">
                   {slice.hint}
                 </div>
               </button>
@@ -213,22 +227,22 @@ export function TimelineSidebar({
                       <SourceIcon type={event.sourceType} size={13} compact />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[10px] font-semibold text-ink-2">
+                          <span className="font-mono text-[12px] font-semibold text-ink-2">
                             {event.timestamp}
                           </span>
                           {placedNodeId ? (
-                            <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-sage">
+                            <span className="inline-flex items-center gap-0.5 text-[11.5px] font-semibold text-sage">
                               <CircleCheck size={10} />
                               已入画布
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-0.5 text-[9.5px] font-medium text-ochre">
+                            <span className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-ochre">
                               <CircleDot size={9} />
                               未入画布
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 line-clamp-2 text-[11.5px] font-semibold leading-[1.4] text-ink">
+                        <div className="mt-0.5 line-clamp-2 text-[13.5px] font-semibold leading-[1.4] text-ink">
                           {event.title}
                         </div>
                       </div>
@@ -260,12 +274,12 @@ export function TimelineSidebar({
         })}
       </div>
 
-      <footer className="flex items-center justify-between gap-2 border-t border-line bg-panel px-4 py-2.5 text-[10px] text-muted">
+      <footer className="flex items-center justify-between gap-2 border-t border-line bg-panel px-4 py-2.5 text-[12px] text-muted">
         <span className="flex items-center gap-1.5 whitespace-nowrap">
           <GripVertical size={12} />
           拖动或点击「加入」画布
         </span>
-        <span className="shrink-0 whitespace-nowrap font-mono text-[9.5px] text-muted">
+        <span className="shrink-0 whitespace-nowrap font-mono text-[11.5px] text-muted">
           {unplacedCount} 游离
         </span>
       </footer>

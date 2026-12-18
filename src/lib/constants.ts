@@ -12,9 +12,9 @@ export const WORLD_WIDTH = 4000;
 export const WORLD_HEIGHT = 3000;
 
 export const NODE_HEIGHT: Record<NodeType, number> = {
-  event: 156,
-  hypothesis: 162,
-  conclusion: 158,
+  event: 172,
+  hypothesis: 178,
+  conclusion: 174,
 };
 
 export const HANDLE_SIDES: HandleSide[] = ['top', 'right', 'bottom', 'left'];

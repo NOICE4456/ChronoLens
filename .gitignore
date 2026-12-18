@@ -1,6 +1,12 @@
 node_modules
 dist
 dist-ssr
+dist-electron
+release*
 *.local
 .verify-shots
 .vite
+.chronolens-data
+
+# 工作区内部记忆与日志
+.workbuddy/

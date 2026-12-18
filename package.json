@@ -1,12 +1,23 @@
 {
   "name": "chronolens",
+  "productName": "ChronoLens",
+  "version": "1.2.0",
   "private": true,
-  "version": "1.0.0",
+  "description": "ChronoLens（时光切面）— 本地优先的数字足迹与推理线索板",
+  "author": "NOICE4456",
   "type": "module",
+  "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "electron:build": "node scripts/build-electron.mjs",
+    "desktop:setup": "node scripts/ensure-electron.mjs",
+    "desktop:dev": "node scripts/desktop-dev.mjs",
+    "desktop:start": "npm run build && npm run electron:build && node scripts/ensure-electron.mjs && electron .",
+    "desktop:pack": "npm run build && npm run electron:build && node scripts/ensure-electron.mjs && electron-builder --dir",
+    "desktop:dist": "npm run build && npm run electron:build && node scripts/ensure-electron.mjs && electron-builder --win nsis",
+    "desktop:e2e": "npm run build && npm run electron:build && node scripts/desktop-e2e.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -15,9 +26,14 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.12",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "^4.0.0",
     "typescript": "~5.7.2",
     "vite": "^6.0.5"

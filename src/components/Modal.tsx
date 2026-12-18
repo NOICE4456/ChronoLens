@@ -46,18 +46,18 @@ export function Modal({
         aria-label={title}
         className={`modal-panel ${maxWidthClass}`}
       >
-        <header className="flex items-start gap-3 border-b border-line px-5 py-4">
+        <header className="flex shrink-0 items-start gap-3 border-b border-line px-5 py-4">
           {icon && (
             <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-accent-line bg-accent-soft text-accent">
               {icon}
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-bold tracking-tight text-ink">
+            <h2 className="text-[17px] font-bold tracking-tight text-ink">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-2">
+              <p className="mt-0.5 text-[13.5px] leading-relaxed text-ink-2">
                 {subtitle}
               </p>
             )}
@@ -71,9 +71,9 @@ export function Modal({
             <X size={16} />
           </button>
         </header>
-        <div className="px-5 py-4">{children}</div>
+        <div className="scroll-slim min-h-0 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <footer className="flex items-center justify-end gap-2 border-t border-line bg-panel px-5 py-3.5">
+          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-panel px-5 py-3.5">
             {footer}
           </footer>
         )}

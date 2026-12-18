@@ -850,17 +850,17 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
       </div>
 
       <div className="pointer-events-none absolute left-4 top-3.5 z-20 max-w-[min(48%,460px)]">
-        <div className="flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.18em] text-muted">
+        <div className="flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-[0.18em] text-muted">
           <Layers size={12} className="text-accent/80" />
           Case Canvas
           <span className="text-stone-300">/</span>
           <span className="font-mono text-accent/80">{caseDef.code}</span>
         </div>
         <div className="mt-1 flex items-center gap-2">
-          <h1 className="truncate text-[16px] font-bold tracking-tight text-ink">
+          <h1 className="truncate text-[18px] font-bold tracking-tight text-ink">
             {caseDef.title}
           </h1>
-          <span className="hidden shrink-0 rounded-full border border-sage-line bg-sage-soft px-2 py-0.5 text-[9.5px] font-semibold text-sage xl:inline-flex">
+          <span className="hidden shrink-0 rounded-full border border-sage-line bg-sage-soft px-2 py-0.5 text-[11.5px] font-semibold text-sage xl:inline-flex">
             本地 Mock
           </span>
         </div>
@@ -893,7 +893,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
         </button>
         <button
           type="button"
-          className="tool-btn min-w-[46px] font-mono text-[10.5px]"
+          className="tool-btn min-w-[46px] font-mono text-[12.5px]"
           title="重置缩放为 100%"
           onClick={zoomTo100}
         >
@@ -920,7 +920,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
         </button>
       </div>
 
-      <div className="canvas-hints pointer-events-none absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-24px)] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl px-3 py-2 text-[10px] text-ink-2 md:flex">
+      <div className="canvas-hints pointer-events-none absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-24px)] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl px-3 py-2 text-[12px] text-ink-2 md:flex">
         <span className="flex items-center gap-1">
           <span className="kbd">Space</span>
           <span className="text-muted">/</span>
@@ -939,7 +939,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
         <span>
           <span className="kbd">Del</span> 删除
         </span>
-        <span className="ml-0.5 rounded-md border border-line bg-panel px-1.5 py-0.5 font-mono text-[9.5px] text-ink-2">
+        <span className="ml-0.5 rounded-md border border-line bg-panel px-1.5 py-0.5 font-mono text-[11.5px] text-ink-2">
           {workspace.nodes.length}N · {workspace.edges.length}E
         </span>
       </div>
@@ -947,10 +947,10 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
       {workspace.nodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div className="max-w-[320px] rounded-2xl border border-dashed border-line-strong bg-paper/95 px-6 py-5 text-center">
-            <div className="text-[13px] font-bold text-ink">
+            <div className="text-[15px] font-bold text-ink">
               画布暂时为空
             </div>
-            <div className="mt-1 text-[11.5px] leading-relaxed text-muted">
+            <div className="mt-1 text-[13.5px] leading-relaxed text-muted">
               从左侧拖入时间线事件，或点击顶部「新建假设卡」重新开始推理。
             </div>
           </div>
@@ -971,7 +971,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
 
       {dragOver && !disabled && (
         <div className="drop-overlay pointer-events-none absolute inset-2.5 z-50 flex items-center justify-center rounded-2xl">
-          <div className="flex items-center gap-3 rounded-2xl border border-accent-line bg-paper px-5 py-3 text-[13px] font-bold text-ink">
+          <div className="flex items-center gap-3 rounded-2xl border border-accent-line bg-paper px-5 py-3 text-[15px] font-bold text-ink">
             <span className="grid h-8 w-8 place-items-center rounded-xl border border-accent-line bg-accent-soft text-accent">
               <Plus size={17} strokeWidth={2.4} />
             </span>

@@ -81,10 +81,10 @@ export function TopBar({
         <div className="flex shrink-0 items-center gap-2.5">
           <BrandLogo />
           <div className="leading-none">
-            <div className="text-[15px] font-bold tracking-tight text-ink">
+            <div className="text-[17px] font-bold tracking-tight text-ink">
               ChronoLens
             </div>
-            <div className="topbar-brand-sub mt-1 hidden text-[9px] font-bold tracking-[0.22em] text-accent/75 min-[1180px]:block">
+            <div className="topbar-brand-sub mt-1 hidden text-[11px] font-bold tracking-[0.22em] text-accent/75 min-[1180px]:block">
               时光切面
             </div>
           </div>
@@ -105,14 +105,14 @@ export function TopBar({
             }`}
           >
             <FolderOpen size={15} className="shrink-0 text-accent" />
-            <span className="font-mono text-[10.5px] font-bold tracking-wide text-accent">
+            <span className="font-mono text-[12.5px] font-bold tracking-wide text-accent">
               {activeCase.code}
             </span>
             <span className="hidden h-3.5 w-px shrink-0 bg-line sm:block" />
-            <span className="hidden min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink sm:block">
+            <span className="hidden min-w-0 flex-1 truncate text-[14.5px] font-semibold text-ink sm:block">
               {activeCase.title}
             </span>
-            <span className="hidden min-w-0 flex-1 truncate text-[12px] font-semibold text-ink max-sm:block">
+            <span className="hidden min-w-0 flex-1 truncate text-[14px] font-semibold text-ink max-sm:block">
               Case
             </span>
             <ChevronDown
@@ -130,10 +130,10 @@ export function TopBar({
               className="case-menu absolute left-0 top-[calc(100%+8px)] z-50 w-[370px] max-w-[calc(100vw-28px)] overflow-hidden rounded-2xl border border-line-strong bg-paper"
             >
               <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
-                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
+                <span className="text-[12px] font-bold uppercase tracking-[0.16em] text-muted">
                   切换当前 Case
                 </span>
-                <span className="rounded-md border border-line bg-panel px-1.5 py-0.5 font-mono text-[9.5px] text-ink-2">
+                <span className="rounded-md border border-line bg-panel px-1.5 py-0.5 font-mono text-[11.5px] text-ink-2">
                   MOCK DATA
                 </span>
               </div>
@@ -159,22 +159,22 @@ export function TopBar({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold text-accent">
+                          <span className="font-mono text-[12px] font-bold text-accent">
                             {caseItem.code}
                           </span>
                           {isActive && (
-                            <span className="rounded-full border border-accent-line bg-accent-soft px-1.5 py-px text-[9px] font-bold text-accent">
+                            <span className="rounded-full border border-accent-line bg-accent-soft px-1.5 py-px text-[11px] font-bold text-accent">
                               当前
                             </span>
                           )}
                         </div>
-                        <div className="mt-1 truncate text-[12.5px] font-semibold text-ink">
+                        <div className="mt-1 truncate text-[14.5px] font-semibold text-ink">
                           {caseItem.title}
                         </div>
-                        <div className="mt-0.5 truncate text-[10.5px] text-muted">
+                        <div className="mt-0.5 truncate text-[12.5px] text-muted">
                           {caseItem.subtitle}
                         </div>
-                        <div className="mt-1.5 flex items-center gap-2 font-mono text-[9.5px] text-muted">
+                        <div className="mt-1.5 flex items-center gap-2 font-mono text-[11.5px] text-muted">
                           <span>{ws?.nodes.length ?? 0} 节点</span>
                           <span className="text-stone-300">/</span>
                           <span>{ws?.edges.length ?? 0} 连线</span>
@@ -195,8 +195,8 @@ export function TopBar({
                   );
                 })}
               </div>
-              <div className="border-t border-line bg-panel px-3.5 py-2 text-[10px] text-muted">
-                本地 mock 工作区 · 画布、连线与笔记自动保存在浏览器
+              <div className="border-t border-line bg-panel px-3.5 py-2 text-[12px] text-muted">
+                本地工作区 · 画布、连线与笔记自动保存到本地
               </div>
             </div>
           )}
@@ -222,7 +222,7 @@ export function TopBar({
             <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-stone-400" />
           )}
           <span
-            className={`text-[11px] font-semibold ${
+            className={`text-[13px] font-semibold ${
               recording ? 'text-rec' : 'text-ink-2'
             }`}
           >

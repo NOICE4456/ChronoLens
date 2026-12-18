@@ -73,10 +73,10 @@ function DrawerHeader({
           {icon}
         </span>
         <div className="min-w-0">
-          <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-muted">
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
             {showInspectorPrefix ? `Inspector · ${eyebrow}` : eyebrow}
           </div>
-          <div className="mt-0.5 truncate text-[13px] font-bold tracking-tight text-ink">
+          <div className="mt-0.5 truncate text-[15px] font-bold tracking-tight text-ink">
             {title}
           </div>
         </div>
@@ -96,7 +96,7 @@ function DrawerHeader({
 
 function AutoSaved() {
   return (
-    <span className="flex items-center gap-1 text-[9.5px] font-medium normal-case tracking-normal text-sage">
+    <span className="flex items-center gap-1 text-[11.5px] font-medium normal-case tracking-normal text-sage">
       <Check size={10} />
       自动保存到本地
     </span>
@@ -144,11 +144,11 @@ function EventDetailFields({
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <div className="font-mono text-[22px] font-bold leading-none tracking-tight text-ink">
+        <div className="font-mono text-[24px] font-bold leading-none tracking-tight text-ink">
           {event.timestamp}
         </div>
         <span
-          className="inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] font-bold"
+          className="inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12.5px] font-bold"
           style={{
             color: sourceMeta.color,
             backgroundColor: sourceMeta.bg,
@@ -163,7 +163,7 @@ function EventDetailFields({
         </span>
       </div>
 
-      <div className="flex items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-2 text-[10.5px] text-ink-2">
+      <div className="flex items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-2 text-[12.5px] text-ink-2">
         <Clock3 size={12} className="shrink-0 text-accent/75" />
         <span className="truncate">{sliceText}</span>
       </div>
@@ -172,10 +172,10 @@ function EventDetailFields({
         <div className="field-label">
           <span>事件摘要</span>
         </div>
-        <h3 className="text-[14px] font-bold leading-snug tracking-tight text-ink">
+        <h3 className="text-[16px] font-bold leading-snug tracking-tight text-ink">
           {event.title}
         </h3>
-        <p className="mt-1.5 text-[12px] leading-relaxed text-ink-2">
+        <p className="mt-1.5 text-[14px] leading-relaxed text-ink-2">
           {event.summary}
         </p>
       </div>
@@ -189,7 +189,7 @@ function EventDetailFields({
           <ChevronRight size={14} className="raw-chevron" />
           <FileText size={13} />
           原始日志与截图占位
-          <span className="ml-auto font-mono text-[9px] font-medium tracking-wide text-muted">
+          <span className="ml-auto font-mono text-[11px] font-medium tracking-wide text-muted">
             RAW · {event.sourceType.toUpperCase()}
           </span>
         </summary>
@@ -197,7 +197,7 @@ function EventDetailFields({
           {event.rawLog ? (
             <pre className="raw-log scroll-slim">{event.rawLog}</pre>
           ) : (
-            <div className="text-[11px] text-muted">暂无原始日志片段。</div>
+            <div className="text-[13px] text-muted">暂无原始日志片段。</div>
           )}
           {event.screenshotHint ? (
             <div className="raw-shot">
@@ -205,16 +205,16 @@ function EventDetailFields({
                 <ImageIcon size={16} />
               </span>
               <div className="min-w-0">
-                <div className="text-[11.5px] font-semibold text-ink-2">
+                <div className="text-[13.5px] font-semibold text-ink-2">
                   截图占位
                 </div>
-                <div className="mt-0.5 truncate font-mono text-[10px] text-muted">
+                <div className="mt-0.5 truncate font-mono text-[12px] text-muted">
                   {event.screenshotHint}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-dashed border-line px-3 py-2 text-[10.5px] leading-relaxed text-muted">
+            <div className="rounded-lg border border-dashed border-line px-3 py-2 text-[12.5px] leading-relaxed text-muted">
               本条事件没有截图附件。v1 仅保留占位，不加载真实图片。
             </div>
           )}
@@ -249,12 +249,12 @@ function RelatedEdges({
     <div>
       <div className="field-label">
         <span>关联连线</span>
-        <span className="font-mono text-[9px] normal-case tracking-normal text-muted">
+        <span className="font-mono text-[11px] normal-case tracking-normal text-muted">
           {related.length}
         </span>
       </div>
       {related.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line px-3 py-3 text-[11px] leading-relaxed text-muted">
+        <div className="rounded-xl border border-dashed border-line px-3 py-3 text-[13px] leading-relaxed text-muted">
           暂无连线。从节点右侧锚点按住拖到另一个节点，即可建立有向关系。
         </div>
       ) : (
@@ -266,9 +266,9 @@ function RelatedEdges({
             return (
               <div
                 key={edge.id}
-                className="flex items-center gap-2 rounded-lg border border-line bg-panel px-2.5 py-2 text-[11px]"
+                className="flex items-center gap-2 rounded-lg border border-line bg-panel px-2.5 py-2 text-[13px]"
               >
-                <span className="shrink-0 font-mono text-[9px] font-semibold uppercase text-muted">
+                <span className="shrink-0 font-mono text-[11px] font-semibold uppercase text-muted">
                   {isOutgoing ? 'OUT' : 'IN'}
                 </span>
                 <span
@@ -321,18 +321,18 @@ function NodeRefBlock({
   return (
     <div className="flex items-center gap-2.5 rounded-xl border border-line bg-panel px-3 py-2.5">
       <span
-        className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border font-mono text-[11px] font-bold ${tone}`}
+        className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border font-mono text-[13px] font-bold ${tone}`}
       >
         {typeCode}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted">
+        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
           {label}
         </div>
-        <div className="mt-0.5 truncate text-[12px] font-semibold text-ink">
+        <div className="mt-0.5 truncate text-[14px] font-semibold text-ink">
           {title}
         </div>
-        <div className="mt-0.5 truncate text-[10px] text-muted">{sub}</div>
+        <div className="mt-0.5 truncate text-[12px] text-muted">{sub}</div>
       </div>
     </div>
   );
@@ -401,7 +401,7 @@ export function Inspector({
                 style={{ backgroundColor: `${meta.color}33` }}
               />
               <span
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-bold"
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] font-bold"
                 style={{
                   color: meta.color,
                   borderColor: `${meta.color}66`,
@@ -422,7 +422,7 @@ export function Inspector({
             <NodeRefBlock label="目标 · TARGET" node={target} eventMap={eventMap} />
           </div>
         ) : (
-          <div className="rounded-xl border border-brick-line bg-brick-soft px-3 py-2.5 text-[11.5px] text-brick">
+          <div className="rounded-xl border border-brick-line bg-brick-soft px-3 py-2.5 text-[13.5px] text-brick">
             连线端点缺失，建议删除该连线后重新连接。
           </div>
         )}
@@ -465,7 +465,7 @@ export function Inspector({
           </div>
         </div>
 
-        <div className="rounded-xl border border-line bg-panel p-3 text-[11px] leading-relaxed text-muted">
+        <div className="rounded-xl border border-line bg-panel p-3 text-[13px] leading-relaxed text-muted">
           <Info size={13} className="-mt-0.5 mr-1 inline text-accent/75" />
           关系类型会同步更新画布上的箭头颜色与虚线样式，并写入 Markdown
           复盘。按 Delete 可快速删除当前连线。
@@ -474,7 +474,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] text-muted">删除后不可撤销</span>
+        <span className="text-[12px] text-muted">删除后不可撤销</span>
         <button
           type="button"
           className="btn-danger btn-sm"
@@ -513,7 +513,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[10px] leading-snug text-muted">
+        <span className="text-[12px] leading-snug text-muted">
           尚未加入画布
           <br />
           加入后会作为证据节点出现
@@ -565,13 +565,13 @@ export function Inspector({
         />
       </>
     ) : (
-      <div className="rounded-xl border border-brick-line bg-brick-soft px-3 py-2.5 text-[11.5px] text-brick">
+      <div className="rounded-xl border border-brick-line bg-brick-soft px-3 py-2.5 text-[13.5px] text-brick">
         未找到该证据节点对应的时间线事件。
       </div>
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="whitespace-nowrap text-[10px] leading-snug text-muted">
+        <span className="whitespace-nowrap text-[12px] leading-snug text-muted">
           移出后仍保留时间线
         </span>
         <button
@@ -643,7 +643,7 @@ export function Inspector({
         <div>
           <label className="field-label" htmlFor="inspector-hyp-title">
             <span>假设标题</span>
-            <span className="font-mono text-[9px] normal-case tracking-normal text-muted">
+            <span className="font-mono text-[11px] normal-case tracking-normal text-muted">
               {statusMeta.en}
             </span>
           </label>
@@ -694,7 +694,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] leading-snug text-muted">
+        <span className="text-[12px] leading-snug text-muted">
           删除节点会同时移除关联连线
         </span>
         <button
@@ -769,7 +769,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] leading-snug text-muted">
+        <span className="text-[12px] leading-snug text-muted">
           删除节点会同时移除关联连线
         </span>
         <button
@@ -818,18 +818,18 @@ export function Inspector({
                 className="flex items-center gap-2.5 rounded-xl border border-line bg-panel px-3 py-2.5"
               >
                 <span
-                  className={`shrink-0 font-mono text-[9.5px] font-bold uppercase tracking-wide ${tone}`}
+                  className={`shrink-0 font-mono text-[11.5px] font-bold uppercase tracking-wide ${tone}`}
                 >
                   {typeLabel}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">
+                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">
                   {title}
                 </span>
               </div>
             );
           })}
         </div>
-        <div className="rounded-xl border border-line bg-panel p-3 text-[11px] leading-relaxed text-muted">
+        <div className="rounded-xl border border-line bg-panel p-3 text-[13px] leading-relaxed text-muted">
           <Info size={13} className="-mt-0.5 mr-1 inline text-accent/75" />
           框选后可批量删除节点。按
           <span className="kbd mx-1">Delete</span>
@@ -839,7 +839,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] text-muted">
+        <span className="text-[12px] text-muted">
           {selectedNodes.length} 个节点将同时删除
         </span>
         <button
