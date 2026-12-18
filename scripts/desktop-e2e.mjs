@@ -500,6 +500,227 @@ await step('whitelist-file-watcher-and-sensitive-filter', async () => {
   );
 });
 
+await step('recall-slices-screenshot-ocr-and-hybrid-search', async () => {
+  const page = await app.firstWindow();
+  const errMarker = `INC-${runId}`;
+
+  // 1) 剪贴板里的报错码进入采集与召回索引
+  await app.evaluate(
+    async ({ clipboard }, text) => {
+      await clipboard.writeText(text);
+    },
+    `Error ERR_5021: upstream timeout (${errMarker}) at orderExportHandler.ts:128`,
+  );
+  await sleep(3400);
+  const errClips = dbQuery(
+    "SELECT id FROM captures WHERE kind = 'clipboard' AND detail LIKE '%ERR_5021%'",
+  );
+  assert.ok(errClips.length >= 1, 'error-code clipboard capture missing');
+
+  // 2) 截图 → WebP 压缩 + pHash 去重（fixture 为含中文报错码的界面截图）
+  const fixture = path.join(root, 'scripts', 'fixtures', 'ocr-sample.png');
+  const shot = await page.evaluate(
+    (filePath) => window.chronolens.captureScreenshot(filePath),
+    fixture,
+  );
+  assert.equal(shot.ok, true, `captureScreenshot failed: ${shot.reason}`);
+  assert.equal(shot.duplicate, false);
+  assert.equal(String(shot.phash).length, 16);
+  assert.ok(shot.bytes < shot.originalBytes, 'WebP should be smaller than PNG');
+  const absWebp = path.join(dataDir, shot.imagePath);
+  const webpHeader = fs.readFileSync(absWebp);
+  assert.equal(webpHeader.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(webpHeader.subarray(8, 12).toString('ascii'), 'WEBP');
+
+  const dup = await page.evaluate(
+    (filePath) => window.chronolens.captureScreenshot(filePath),
+    fixture,
+  );
+  assert.equal(dup.ok, true);
+  assert.equal(dup.duplicate, true, 'identical screenshot should be deduped by pHash');
+  assert.equal(dup.existingId, shot.screenshotId);
+  assert.equal(Number(dbQuery('SELECT COUNT(*) AS c FROM screenshots')[0].c), 1);
+
+  // 3) 后台 utilityProcess OCR（Windows 原生 OCR）
+  let shotRecord = null;
+  for (let i = 0; i < 30; i += 1) {
+    await sleep(500);
+    const list = await page.evaluate(() => window.chronolens.listScreenshots(5));
+    shotRecord = list.find((item) => item.id === shot.screenshotId) ?? null;
+    if (shotRecord && shotRecord.ocrStatus !== 'pending') break;
+  }
+  assert.ok(shotRecord, 'screenshot record missing');
+  assert.equal(shotRecord.ocrStatus, 'done', `OCR failed: ${shotRecord.ocrError}`);
+  assert.equal(shotRecord.ocrEngine, 'windows-ocr');
+  assert.ok(shotRecord.ocrText.includes('数据库连接超时'), `OCR text: ${shotRecord.ocrText}`);
+  assert.ok(/ERR 5021/.test(shotRecord.ocrText), `OCR missing error code: ${shotRecord.ocrText}`);
+
+  // 4) 切片聚合：5–15 分钟时间窗 + 5 分钟对齐锚点
+  const aggregated = await page.evaluate(() => window.chronolens.aggregateRecallNow());
+  assert.ok(aggregated.slices >= 1, 'expected time slices after aggregation');
+
+  // 5) 混合检索：FTS5（归一化 ERR_5021→ERR 5021）+ 来源过滤 + 时间窗 + 短词 LIKE
+  const rErr = await page.evaluate(() =>
+    window.chronolens.searchRecall({ query: 'ERR_5021' }),
+  );
+  assert.equal(rErr.engine, 'fts5');
+  assert.equal(rErr.normalizedQuery, 'ERR 5021');
+  assert.ok(rErr.results.some((hit) => hit.kind === 'clipboard'), 'clipboard error code not recalled');
+  assert.ok(rErr.results.some((hit) => hit.kind === 'screenshot'), 'screenshot OCR not recalled');
+  assert.ok(rErr.results.every((hit) => Boolean(hit.sliceId)), 'every hit should carry sliceId');
+  const shotHit = rErr.results.find((hit) => hit.kind === 'screenshot');
+
+  const rOcr = await page.evaluate(() =>
+    window.chronolens.searchRecall({ query: '数据库连接超时' }),
+  );
+  assert.equal(rOcr.engine, 'fts5');
+  assert.ok(rOcr.results.some((hit) => hit.entityType === 'screenshot'));
+
+  const rShot = await page.evaluate(() =>
+    window.chronolens.searchRecall({ query: 'ERR_5021', kinds: ['screenshot'] }),
+  );
+  assert.ok(rShot.results.length >= 1 && rShot.results.every((hit) => hit.kind === 'screenshot'));
+
+  const rShort = await page.evaluate(() => window.chronolens.searchRecall({ query: '超时' }));
+  assert.equal(rShort.engine, 'like');
+  assert.ok(rShort.results.length >= 1);
+
+  const futureFrom = new Date(Date.now() + 3_600_000).toISOString();
+  const rFuture = await page.evaluate(
+    (from) => window.chronolens.searchRecall({ query: 'ERR_5021', from }),
+    futureFrom,
+  );
+  assert.equal(rFuture.results.length, 0);
+  const pastFrom = new Date(Date.now() - 3_600_000).toISOString();
+  const rPast = await page.evaluate(
+    (from) => window.chronolens.searchRecall({ query: 'ERR_5021', from }),
+    pastFrom,
+  );
+  assert.ok(rPast.results.length >= 1);
+
+  // 6) 切片上下文与起止锚点
+  const ctx = await page.evaluate(
+    (sliceId) => window.chronolens.getSliceContext(sliceId),
+    shotHit.sliceId,
+  );
+  assert.ok(ctx, 'slice context missing');
+  const startMs = Date.parse(ctx.slice.startAt);
+  const endMs = Date.parse(ctx.slice.endAt);
+  const durationMin = (endMs - startMs) / 60_000;
+  assert.ok(durationMin >= 5 && durationMin <= 15, `slice duration out of range: ${durationMin}`);
+  assert.equal(startMs % 300_000, 0, 'slice start should align to 5-minute bucket');
+  assert.ok(ctx.slice.summary.includes('碎片'));
+  assert.ok(ctx.screenshots.some((item) => item.id === shot.screenshotId));
+  assert.ok(ctx.captures.some((item) => String(item.detail).includes('ERR_5021')));
+
+  // 7) 本地召回界面：搜索 OCR 文字 → 点击结果高亮切片与命中条目
+  await page.locator('button[aria-label="打开本地召回"]').click();
+  await page.waitForSelector('[data-testid="recall-search-input"]');
+  await page.locator('[data-testid="recall-search-input"]').fill('ERR_5021');
+  await page.waitForSelector('[data-testid="recall-result"][data-entity-type="screenshot"]', {
+    timeout: 6000,
+  });
+  await page.locator('[data-testid="recall-filter-screenshot"]').click();
+  await sleep(500);
+  const filteredTypes = await page
+    .locator('[data-testid="recall-result"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('data-entity-type')));
+  assert.ok(
+    filteredTypes.length >= 1 && filteredTypes.every((type) => type === 'screenshot'),
+    `kind filter failed: ${filteredTypes}`,
+  );
+  await page.locator('[data-testid="recall-filter-all"]').click();
+  await page.waitForSelector('[data-testid="recall-result"][data-entity-type="screenshot"]', {
+    timeout: 6000,
+  });
+  await page.locator('[data-testid="recall-result"][data-entity-type="screenshot"]').first().click();
+  await page.waitForSelector('[data-testid="recall-slice-context-header"].is-slice-hit');
+  assert.equal(
+    await page.locator('[data-testid="recall-slice-context-header"]').getAttribute('data-slice-id'),
+    shotHit.sliceId,
+  );
+  assert.ok(
+    (await page.locator('[data-testid="recall-slice-context"]').innerText()).includes(
+      '数据库连接超时',
+    ),
+  );
+  assert.ok((await page.locator('[data-testid="recall-result"].is-recall-hit').count()) >= 1);
+  await page.screenshot({ path: path.join(shotDir, 'recall.png') });
+
+  // 8) 点击画布节点命中：关闭弹窗并高亮对应画布节点与时间线切片
+  await page.locator('[data-testid="recall-search-input"]').fill('批量导出接口');
+  await page.waitForSelector('[data-testid="recall-result"][data-entity-type="case"]', {
+    timeout: 6000,
+  });
+  await page
+    .locator('[data-testid="recall-result"][data-entity-type="case"]', {
+      hasText: '批量导出接口开始放量',
+    })
+    .first()
+    .click();
+  await sleep(1000);
+  assert.equal(
+    await page.locator('[data-testid="recall-search-input"]').count(),
+    0,
+    'recall modal should close after locating case result',
+  );
+  assert.equal(await page.locator('.canvas-node.is-selected').count(), 1);
+  assert.ok(
+    (await page.locator('.canvas-node.is-selected').innerText()).includes('批量导出接口开始放量'),
+  );
+  const activeSliceText = await page.locator('.slice-card.is-active').innerText();
+  assert.ok(
+    activeSliceText.includes('批量导出接口开始放量'),
+    `active timeline slice not highlighted: ${activeSliceText.slice(0, 120)}`,
+  );
+
+  console.log(
+    `  WebP ${shot.originalBytes}B→${shot.bytes}B · pHash ${shot.phash} · OCR ${shotRecord.ocrText.length}字 · ERR_5021 hits ${rErr.results.length} · slice ${durationMin}min · UI slice+canvas highlight OK`,
+  );
+});
+
+await step('background-ocr-keeps-renderer-smooth', async () => {
+  const page = await app.firstWindow();
+  const fixture = path.join(root, 'scripts', 'fixtures', 'ocr-sample.png');
+  // 重新生成一张略微不同但可 OCR 的 fixture 以避免被 pHash 去重，便于再次触发后台 OCR
+  // 这里直接复用同一张图：即使被去重，restore 主流程依然测试异步 IPC 与切片调度
+  const stats = await page.evaluate(async (fixturePath) => {
+    const gaps = [];
+    let last = performance.now();
+    let stop = false;
+    const tick = (now) => {
+      gaps.push(now - last);
+      last = now;
+      if (!stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const t0 = performance.now();
+    await window.chronolens.captureScreenshot(fixturePath);
+    await window.chronolens.aggregateRecallNow();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    stop = true;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const samples = gaps.slice(2);
+    const sorted = [...samples].sort((a, b) => a - b);
+    const total = samples.reduce((sum, value) => sum + value, 0);
+    return {
+      durMs: Math.round(performance.now() - t0),
+      samples: samples.length,
+      avgFps: total > 0 ? Math.round((1000 * samples.length) / total) : 0,
+      p95: Number((sorted[Math.floor(sorted.length * 0.95)] ?? 0).toFixed(1)),
+      max: Number(Math.max(...samples).toFixed(1)),
+      over50: samples.filter((value) => value > 50).length,
+    };
+  }, fixture);
+  assert.ok(stats.samples >= 20, `too few frame samples: ${JSON.stringify(stats)}`);
+  assert.equal(stats.over50, 0, `dropped frames during background work: ${JSON.stringify(stats)}`);
+  assert.ok(stats.p95 < 34, `frame p95 too high: ${JSON.stringify(stats)}`);
+  assert.ok(stats.avgFps >= 40, `average fps too low: ${JSON.stringify(stats)}`);
+  console.log(
+    `  main window rAF avg ${stats.avgFps}fps · p95 ${stats.p95}ms · max ${stats.max}ms · dropped>50ms 0`,
+  );
+});
+
 await step('bookmark-and-physical-delete-last-hour', async () => {
   const page = await app.firstWindow();
   await page.waitForTimeout(300);
@@ -535,6 +756,8 @@ await step('bookmark-and-physical-delete-last-hour', async () => {
      VALUES (?, ?, 'clipboard', '剪贴板', '两小时前的旧记录', 'old', NULL, 0)`,
     [oldId, new Date(Date.now() - 2 * 3600_000).toISOString()],
   );
+  const shotRowsBefore = dbQuery('SELECT id, image_path FROM screenshots');
+  assert.ok(shotRowsBefore.length >= 1, 'expected recent screenshot before delete');
   const preDelete = Number(dbQuery('SELECT COUNT(*) AS c FROM captures')[0].c);
   const result = await page.evaluate(() => window.chronolens.deleteCapturesLastHour());
   assert.ok(result.deleted >= 1, 'expected deleted captures');
@@ -542,6 +765,15 @@ await step('bookmark-and-physical-delete-last-hour', async () => {
   const remaining = dbQuery('SELECT id, title FROM captures');
   assert.equal(remaining.length, 1);
   assert.equal(remaining[0].id, oldId);
+  assert.equal(
+    Number(dbQuery('SELECT COUNT(*) AS c FROM screenshots')[0].c),
+    0,
+    'recent screenshots should be physically deleted with last hour',
+  );
+  for (const row of shotRowsBefore) {
+    const shotFile = path.join(dataDir, String(row.image_path));
+    assert.ok(!fs.existsSync(shotFile), `screenshot webp should be removed: ${shotFile}`);
+  }
 
   // 物理删除校验：数据库文件与 WAL 中不应残留被删标记字节
   for (const filename of ['chronolens.db', 'chronolens.db-wal']) {

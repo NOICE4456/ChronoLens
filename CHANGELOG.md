@@ -2,6 +2,54 @@
 
 记录 ChronoLens 的重要变更、验证结果与后续计划。版本号遵循语义化版本，格式参考 Keep a Changelog。
 
+## [v1.4.0] - 2026-12-18
+
+时间切片聚合与本地召回：时光切面引擎、截图 WebP + pHash + 后台 OCR、FTS5 混合召回与召回面板。
+
+### 新增
+
+- **切片引擎**（`electron/recall/sliceEngine.ts`）：
+  - 5 分钟对齐基础桶（`start_at` 为 5 分钟整数倍）；同一进程 / 项目且相邻间隔 ≤5 分钟、总跨度 ≤15 分钟的碎片合并为一个切面，最多 15 分钟；不同进程 / 项目即使时间相邻也拆分为不同切片；无键剪贴板可就近归入开放切片。
+  - 进程键来自活跃窗口 / 书签 / 剪贴板 / 截图 `meta.process`，项目键来自文件事件的白名单根目录名；增量读取 `slice_id IS NULL` 的 captures / screenshots，每 40 条 `setImmediate` 让出事件循环，回写 `captures.slice_id`、`screenshots.slice_id` 并更新 `time_slices` 与 `recall_fts`。
+  - 摘要包含碎片数量、来源分布、进程 / 项目列表与前 3 条摘录（截图取脱敏 OCR 文本）；标题形如 `electron · 窗口 + 截图`。
+- **截图处理管线**（`electron/recall/service.ts`、`electron/workers/mediaWorker.ts`、`electron/recall/mediaWorkerClient.ts`）：
+  - 新增 Electron `utilityProcess` 媒体 worker（独立 esbuild 入口 `dist-electron/media-worker.cjs`；打包时 `asarUnpack` worker 与资源，主进程按 `app.asar.unpacked` 解析路径），通过消息 RPC 串行处理图像与 OCR 任务，超时与崩溃后自动重建。
+  - 图像流程：`pngjs` / `jpeg-js` 解码 → 自实现 64-bit 感知哈希（32×32 灰度 + 二维 DCT 低频 8×8 中位数，`phash.ts`）→ 长边 >1920 双线性缩放 → `@jsquash/webp`（WASM，质量 72）写入 `screenshots/shot-*.webp`；实测 34,191B PNG → 13,040B WebP。
+  - pHash 去重：最近 24 小时汉明距离 ≤6 视为重复，删除本次输出并跳过入库。
+  - OCR：worker 内优先调用 Windows 原生 `Windows.Media.Ocr`（`zh-Hans-CN`，`CHRONOLENS_OCR_LANG` 可覆盖，编码脚本通过常驻 PowerShell 调用），非 Windows 或失败回退 `tesseract` CLI；OCR 文本做 CJK 空格归一化并过隐私正则脱敏后存入 `screenshots.ocr_text`、写入 `recall_fts` 并刷新所属切面摘要；异常失败写入 `ocr_status = failed`，pending 任务重启后可恢复。
+  - 截图入口：托盘「截屏并 OCR」、本地召回面板「截屏 OCR」、IPC `recall:capture-screenshot`（可传 PNG/JPEG 路径）；采集暂停或当前窗口命中隐私黑名单时拒绝截图。
+- **SQLite 迁移 `recall_pipeline`（v3）**：新增 `time_slices`、`screenshots`、`recall_fts`（FTS5 trigram）与 `captures.slice_id`；`getAppInfo().counts` 增加 `timeSlices` / `screenshots`；物理删除最近 1 小时同步清理最近截图记录、WebP 文件、重叠切片与 `recall_fts`。
+- **混合召回**（`db.searchRecall`、`electron/recall/text.ts`）：
+  - `recall_fts` 统一索引 capture、screenshot OCR 与 slice；索引与查询统一归一化（去 CJK 字符间空格、`_` 替换为空格），`ERR_5021` 与 OCR 结果 `ERR 5021` 可互相命中。
+  - 支持时间窗（`from` / `to`）、来源 `kinds` 过滤（clipboard / file / window / bookmark / screenshot / slice）、`limit`；少于 3 字自动 LIKE 兜底；结果携带 `sliceId / sliceStart / sliceEnd / sliceTitle` 上下文。
+- **本地召回面板**（`src/components/RecallModal.tsx`，侧栏雷达按钮或 `Ctrl+Shift+F`）：搜索框 + 时间窗下拉 + 来源筛选 + 截屏 OCR 按钮；「时光切面」横向切片条（起止时间 / 条数 / OCR 标记）；召回结果列表（来源徽标、时间、切面时间范围、摘要）；右侧切片上下文（起止锚点、标题、摘要、该切面全部采集与截图 OCR 文本，命中项高亮）；合并既有画布 FTS 结果（画布 · 证据/假设/结论），点击后关闭面板并定位高亮画布节点与时间线切片。
+- **托盘 / 本地数据面板**：托盘新增「截屏并 OCR（WebP + pHash 去重）」；表计数新增「切面」「截图」。
+- **测试与文档**：新增 `scripts/recall-unit.mjs`（`npm run recall:test`）、`scripts/fixtures/ocr-sample.png`（中文报错码测试截图）、`docs/screenshots/recall.png`；README 更新至 v1.4.0 并新增「时光切面与本地召回」章节。
+
+### 修复
+
+- 媒体 worker 打包：`@jsquash/webp` 的 Emscripten 代码在 CJS 下 `import.meta.url` 为 undefined 导致 `Invalid URL`；为 media-worker 单独构建并注入 `__filename` 的 file URL 垫片（不再注入 preload，避免沙箱 preload 无法 require `node:url`）。
+- 本地数据面板保留 `AppCounts.backups` 字段命名并补充新计数项；召回面板时间筛选下拉避免被 `.inspector-input` 的 100% 宽度撑到换行。
+
+### 验证
+
+- `npm run build`（tsc + Vite）与 `npm run electron:build`（main / preload / media-worker 三入口 + 托盘与 WASM 资源复制）通过。
+- `npm run collector:test`：**5/5 通过**（保持 v1.3.0 覆盖）。
+- `npm run recall:test`：**3/3 通过** —— 文本归一化（`错 误 码 ERR_5021` → `错误码 ERR 5021`、OCR 换行保持）；pHash 确定性 / 亮度平移距离 0 / 不同图案距离 ≥8；切片引擎 8 条碎片聚合出 5 个切片（同进程窗口+剪贴板合并、同项目文件合并、不同项目拆分、同进程 15 分钟内窗口合并为 10 分钟、超过 15 分钟另起切片，全部起止对齐 5 分钟、时长 5–15 分钟），FTS5 召回错误码并解析 `sliceId`、来源过滤、2 字 LIKE 兜底、时间窗过滤、OCR 中文 / 错误码召回、pHash 去重、物理删除同步清空 captures / screenshots / slices / recall_fts。
+- `npm run desktop:e2e`：**12/12 通过**（`main.log` 无 ERROR）：
+  1. 既有 10 项（SQLite / FTS5 / IPC / 采集器 / 脱敏 / 暂停即停 / 白名单监听 / 书签 / 物理删除 / 重启恢复）全部保持通过；
+  2. `recall-slices-screenshot-ocr-and-hybrid-search`：剪贴板报错码采集 → 截图 `34,191B → 13,040B WebP（RIFF/WEBP）`、pHash `6667939999999246`、重复上传 `duplicate:true`；Windows OCR 结果 `107` 字含 `ERR 5021` 与 `数据库连接超时`；`ERR_5021` 命中 clipboard + screenshot（每条命中带 `sliceId`），中文 OCR 文本命中，来源过滤仅截图，2 字「超时」LIKE 命中，未来时间窗 0 命中 / 过去时间窗命中；切面起止锚点 5 分钟对齐、时长 5 分钟且包含截图与报错剪贴板；召回面板搜索 / 来源筛选 / 点击截图命中高亮切面与 OCR 原文；点击画布命中关闭面板并高亮画布节点「批量导出接口开始放量」与时间线 S2 切片；
+  3. `background-ocr-keeps-renderer-smooth`：触发截图 + 聚合 + 后台 OCR 期间主窗口 `requestAnimationFrame` **平均 165fps / p95 8.4ms / max 9ms / >50ms 掉帧 0**；
+  4. 物理删除最近 1 小时同时删除最近截图 WebP 文件（`deleted=12/13`，旧记录保留、字节不残留）；重启后 `captures=1`。
+- `electron-builder --dir` 打包通过（`app.asar.unpacked/dist-electron/{media-worker.cjs,assets}`）；打包后的 `ChronoLens.exe` 冒烟：`packaged:true`、三项迁移齐全、截图 WebP 13,040B、OCR `done/windows-ocr` 含中文、切片 1 个、`ERR_5021` 命中 slice + screenshot，`main.log` 无 ERROR。
+
+### 已知边界
+
+- 切片引擎仅在增量聚合时按当前已入库事件切分，不会回改历史 OCR 之后的边界；切片的起止锚点与摘要不可手动编辑。
+- 截图目前只在召回面板/托盘中手动触发，未做定时截屏；召回面板暂未展示截图缩略图预览。
+- OCR 依赖系统语言包（Windows 中文环境为 `zh-Hans-CN`）；OCR 对低分辨率小字（如 26px 字体）存在字符误识别，但关键词/报错码检索已由归一化覆盖。
+- 画布节点高亮依赖既有 Mock Case 搜索命中；采集类命中仅高亮切面与上下文碎片，尚未自动创建画布节点。
+
 ## [v1.3.0] - 2026-12-18
 
 采集管线与隐私网关：低打扰采集、黑名单 + 正则脱敏、环形缓冲批量落库、托盘控制与物理删除。

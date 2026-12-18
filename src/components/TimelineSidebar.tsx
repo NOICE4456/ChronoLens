@@ -5,6 +5,7 @@ import {
   Crosshair,
   GripVertical,
   Plus,
+  Radar,
   Search,
 } from 'lucide-react';
 import { clamp } from '../lib/geometry';
@@ -33,6 +34,7 @@ interface TimelineSidebarProps {
   onEventClick: (event: TimelineEvent, placedNodeId?: string) => void;
   onAddEvent: (eventId: string) => void;
   onOpenLocalData: () => void;
+  onOpenRecall: () => void;
 }
 
 export function TimelineSidebar({
@@ -47,6 +49,7 @@ export function TimelineSidebar({
   onEventClick,
   onAddEvent,
   onOpenLocalData,
+  onOpenRecall,
 }: TimelineSidebarProps) {
   const duration = caseDef.durationMinutes;
   const safeCursor = clamp(cursorMinute, 0, duration);
@@ -70,15 +73,26 @@ export function TimelineSidebar({
               {caseDef.slices.length}/{caseDef.events.length}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onOpenLocalData}
-            title="本地数据与全文搜索 (Ctrl+K)"
-            aria-label="打开本地数据与搜索"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink-2 transition-colors hover:border-line-strong hover:bg-panel-2 hover:text-ink"
-          >
-            <Search size={13} />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onOpenRecall}
+              title="本地召回：切片、截图与混合检索 (Ctrl+Shift+F)"
+              aria-label="打开本地召回"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-accent-line bg-accent-soft text-accent transition-colors hover:border-accent hover:bg-paper"
+            >
+              <Radar size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenLocalData}
+              title="本地数据与全文搜索 (Ctrl+K)"
+              aria-label="打开本地数据与搜索"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink-2 transition-colors hover:border-line-strong hover:bg-panel-2 hover:text-ink"
+            >
+              <Search size={13} />
+            </button>
+          </div>
         </div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
           拖动游标或点击切片，联动高亮画布中的证据与相邻节点。

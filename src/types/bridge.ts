@@ -7,6 +7,19 @@ import type {
   CollectorListResult,
   CollectorStatus,
 } from './capture';
+import type {
+  CaptureScreenshotResult,
+  RecallAggregateResult,
+  RecallEntityType,
+  RecallHit,
+  RecallListSlicesOptions,
+  RecallSearchQuery,
+  RecallSearchResponse,
+  ScreenshotOcrStatus,
+  ScreenshotRecord,
+  SliceContextResponse,
+  TimeSliceRecord,
+} from './recall';
 
 export type OpenDirKind = 'data' | 'backups' | 'exports' | 'attachments' | 'logs';
 
@@ -44,6 +57,8 @@ export interface AppCounts {
   edges: number;
   backups: number;
   captures: number;
+  timeSlices: number;
+  screenshots: number;
 }
 
 export interface DesktopAppInfo {
@@ -140,6 +155,12 @@ export interface ChronolensBridge {
   listCaptures: (limit?: number) => Promise<CollectorListResult>;
   deleteCapturesLastHour: () => Promise<CollectorDeleteResult>;
   addBookmark: () => Promise<BookmarkResult>;
+  searchRecall: (query: RecallSearchQuery) => Promise<RecallSearchResponse>;
+  listTimeSlices: (options?: RecallListSlicesOptions) => Promise<TimeSliceRecord[]>;
+  getSliceContext: (sliceId: string) => Promise<SliceContextResponse | null>;
+  aggregateRecallNow: () => Promise<RecallAggregateResult>;
+  captureScreenshot: (filePath?: string) => Promise<CaptureScreenshotResult>;
+  listScreenshots: (limit?: number) => Promise<ScreenshotRecord[]>;
 }
 
 export type {
@@ -149,6 +170,17 @@ export type {
   CollectorDeleteResult,
   CollectorListResult,
   CollectorStatus,
+  CaptureScreenshotResult,
+  RecallAggregateResult,
+  RecallEntityType,
+  RecallHit,
+  RecallListSlicesOptions,
+  RecallSearchQuery,
+  RecallSearchResponse,
+  ScreenshotOcrStatus,
+  ScreenshotRecord,
+  SliceContextResponse,
+  TimeSliceRecord,
 };
 
 declare global {

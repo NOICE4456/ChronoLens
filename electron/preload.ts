@@ -27,6 +27,16 @@ const bridge: ChronolensBridge = {
   deleteCapturesLastHour: () =>
     ipcRenderer.invoke('collector:delete-last-hour'),
   addBookmark: () => ipcRenderer.invoke('collector:bookmark'),
+  searchRecall: (query) => ipcRenderer.invoke('recall:search', query),
+  listTimeSlices: (options) =>
+    ipcRenderer.invoke('recall:list-slices', options ?? {}),
+  getSliceContext: (sliceId) =>
+    ipcRenderer.invoke('recall:slice-context', sliceId),
+  aggregateRecallNow: () => ipcRenderer.invoke('recall:aggregate-now'),
+  captureScreenshot: (filePath) =>
+    ipcRenderer.invoke('recall:capture-screenshot', { filePath }),
+  listScreenshots: (limit) =>
+    ipcRenderer.invoke('recall:list-screenshots', limit),
 };
 
 contextBridge.exposeInMainWorld('chronolens', bridge);

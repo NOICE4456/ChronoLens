@@ -59,6 +59,8 @@ export interface CollectorServiceOptions {
   onStatusChanged?: (status: CollectorStatus) => void;
   onNotice?: (body: string) => void;
   getParentWindow?: () => BrowserWindow | null;
+  /** 采集批次落库或物理删除后触发，用于调度切片聚合与索引刷新。 */
+  onDataChanged?: () => void;
 }
 
 /**
@@ -100,6 +102,7 @@ export class CollectorService {
       buffer: this.buffer,
       flush: (records) => {
         this.db.insertCaptures(records);
+        this.options.onDataChanged?.();
       },
       getActiveWindow: () => this.lastRawSnapshot,
       getBlacklist: () => this.effectiveBlacklist(),
@@ -118,7 +121,11 @@ export class CollectorService {
           sourceLabel: '剪贴板',
           title: `剪贴板文本 · ${meta.length} 字${meta.truncated ? '（已截断）' : ''}`,
           detail: text,
-          meta: { length: meta.length, truncated: meta.truncated },
+          meta: {
+            length: meta.length,
+            truncated: meta.truncated,
+            process: this.lastRawSnapshot?.process ?? '',
+          },
         });
       },
       pollIntervalMs: 900,
@@ -496,20 +503,49 @@ export class CollectorService {
     };
   }
 
-  /** 一键物理删除最近 1 小时采集记录（含内存缓冲中的对应记录）。 */
+  /** 一键物理删除最近 1 小时采集记录（含内存缓冲、最近截图及重叠切片）。 */
   deleteLastHour(): CollectorDeleteResult {
     const cutoff = new Date(Date.now() - 3_600_000).toISOString();
     const droppedBuffered = this.gateway.dropBufferedSince(cutoff);
-    const deleted = this.db.deleteCapturesSince(cutoff);
+    const report = this.db.deleteCapturesSince(cutoff);
+    for (const relPath of report.screenshotPaths) {
+      const target = path.isAbsolute(relPath) ? relPath : path.join(this.dataDir, relPath);
+      try {
+        if (fs.existsSync(target)) fs.unlinkSync(target);
+      } catch (error) {
+        this.logger.warn('Failed to remove deleted screenshot file', {
+          target,
+          error: String(error),
+        });
+      }
+    }
+    const deleted = report.deletedCaptures;
     this.logger.info('Deleted captures from last hour', {
       deleted,
+      deletedScreenshots: report.deletedScreenshots,
+      deletedSlices: report.deletedSlices,
       droppedBuffered,
       cutoff,
     });
-    this.notice(`已物理删除最近 1 小时采集记录（${deleted} 条）`);
+    this.notice(
+      `已物理删除最近 1 小时采集记录（${deleted} 条采集 · ${report.deletedScreenshots} 张截图）`,
+    );
     const status = this.getStatus();
     this.emitStatus(status);
+    this.options.onDataChanged?.();
     return { deleted, status };
+  }
+
+  getActiveWindowSnapshot(): ActiveWindowSnapshot | null {
+    return this.lastRawSnapshot;
+  }
+
+  isCurrentWindowBlocked(): boolean {
+    return isWindowBlocked(this.lastRawSnapshot, this.config.blacklistProcesses);
+  }
+
+  isPaused(): boolean {
+    return this.isPausedNow();
   }
 
   getStatus(): CollectorStatus {

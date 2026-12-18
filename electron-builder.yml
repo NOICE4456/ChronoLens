@@ -8,6 +8,9 @@ files:
   - dist-electron/**/*
   - package.json
 asar: true
+asarUnpack:
+  - dist-electron/media-worker.cjs
+  - dist-electron/assets/**
 compression: normal
 win:
   target:

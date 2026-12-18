@@ -8,6 +8,7 @@ import type {
 } from '../src/types/bridge';
 import type { LocalDatabase } from './db';
 import type { CollectorService } from './collector/service';
+import type { RecallService } from './recall/service';
 import type { Logger } from './logger';
 
 function sanitizeExportFilename(raw: unknown): string {
@@ -48,6 +49,7 @@ export function registerIpcHandlers(
   db: LocalDatabase,
   logger: Logger,
   collector: CollectorService,
+  recall: RecallService,
 ): void {
   const paths = db.paths;
   const dirMap: Record<OpenDirKind, string> = {
@@ -143,6 +145,57 @@ export function registerIpcHandlers(
 
   ipcMain.handle('collector:bookmark', () => collector.addBookmark());
 
+  ipcMain.handle('recall:search', (_event, payload: unknown) => {
+    const input =
+      payload && typeof payload === 'object'
+        ? (payload as Record<string, unknown>)
+        : {};
+    const kinds = Array.isArray(input.kinds)
+      ? input.kinds.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : undefined;
+    return recall.searchRecall({
+      query: typeof input.query === 'string' ? input.query : '',
+      kinds,
+      from: typeof input.from === 'string' && input.from ? input.from : null,
+      to: typeof input.to === 'string' && input.to ? input.to : null,
+      limit: typeof input.limit === 'number' ? input.limit : undefined,
+    });
+  });
+
+  ipcMain.handle('recall:list-slices', (_event, payload: unknown) => {
+    const input =
+      payload && typeof payload === 'object'
+        ? (payload as Record<string, unknown>)
+        : {};
+    return recall.listTimeSlices({
+      limit: typeof input.limit === 'number' ? input.limit : 20,
+      from: typeof input.from === 'string' && input.from ? input.from : null,
+      to: typeof input.to === 'string' && input.to ? input.to : null,
+    });
+  });
+
+  ipcMain.handle('recall:slice-context', (_event, sliceId: unknown) =>
+    typeof sliceId === 'string' && sliceId.trim()
+      ? recall.getSliceContext(sliceId)
+      : null,
+  );
+
+  ipcMain.handle('recall:aggregate-now', () => recall.aggregateNow());
+
+  ipcMain.handle('recall:capture-screenshot', (_event, payload: unknown) => {
+    const filePath =
+      payload &&
+      typeof payload === 'object' &&
+      typeof (payload as { filePath?: unknown }).filePath === 'string'
+        ? (payload as { filePath: string }).filePath
+        : undefined;
+    return recall.captureScreenshot(filePath);
+  });
+
+  ipcMain.handle('recall:list-screenshots', (_event, limit: unknown) =>
+    recall.listScreenshots(typeof limit === 'number' ? limit : 30),
+  );
+
   logger.info('IPC handlers registered', {
     channels: [
       'app:info',
@@ -161,6 +214,12 @@ export function registerIpcHandlers(
       'collector:list-captures',
       'collector:delete-last-hour',
       'collector:bookmark',
+      'recall:search',
+      'recall:list-slices',
+      'recall:slice-context',
+      'recall:aggregate-now',
+      'recall:capture-screenshot',
+      'recall:list-screenshots',
     ],
   });
 }

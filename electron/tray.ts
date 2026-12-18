@@ -11,6 +11,7 @@ export interface TrayControllerOptions {
   showWindow: () => void;
   hideWindow: () => void;
   quit: () => void;
+  onCaptureScreenshot?: () => void;
 }
 
 function formatClock(iso: string | null): string {
@@ -169,6 +170,12 @@ export class TrayController {
       label: `手动书签（${formatShortcut(status.shortcut)}）`,
       click: () => {
         void service.addBookmark().then(() => this.refresh());
+      },
+    });
+    items.push({
+      label: '截屏并 OCR（WebP + pHash 去重）',
+      click: () => {
+        this.options.onCaptureScreenshot?.();
       },
     });
     items.push({

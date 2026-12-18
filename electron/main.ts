@@ -13,6 +13,8 @@ import { LocalDatabase } from './db';
 import { registerIpcHandlers } from './ipc';
 import { createLogger, type Logger } from './logger';
 import { ensureAppDirs, resolveAppPaths } from './paths';
+import { MediaWorkerClient } from './recall/mediaWorkerClient';
+import { RecallService } from './recall/service';
 import { TrayController } from './tray';
 
 app.setName('ChronoLens');
@@ -27,6 +29,7 @@ if (process.env.CHRONOLENS_ENABLE_GPU !== '1') {
 let mainWindow: BrowserWindow | null = null;
 let database: LocalDatabase | null = null;
 let collector: CollectorService | null = null;
+let recallService: RecallService | null = null;
 let trayController: TrayController | null = null;
 let logger: Logger = createLogger();
 let isQuitting = false;
@@ -57,6 +60,15 @@ function hideMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.hide();
   logger.info('Main window hidden to tray');
+}
+
+/** utilityProcess 无法直接读取 asar 内条目时，改用 electron-builder 解包出的 app.asar.unpacked 路径。 */
+function resolveMediaWorkerPath(): string {
+  const base = path.join(__dirname, 'media-worker.cjs');
+  if (/app\.asar[\\/]/.test(base)) {
+    return base.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+  }
+  return base;
 }
 
 function resolveDataDir(): string {
@@ -175,6 +187,13 @@ if (!gotSingleInstanceLock) {
 
     try {
       database = new LocalDatabase(paths, logger);
+      recallService = new RecallService({
+        db: database,
+        logger,
+        dataDir: paths.dataDir,
+        worker: new MediaWorkerClient(resolveMediaWorkerPath(), logger),
+        onNotice: (body) => showNotice(body),
+      });
       collector = new CollectorService({
         db: database,
         logger,
@@ -183,8 +202,15 @@ if (!gotSingleInstanceLock) {
           mainWindow && !mainWindow.isDestroyed() ? mainWindow : null,
         onStatusChanged: (status) => trayController?.update(status),
         onNotice: (body) => showNotice(body),
+        onDataChanged: () => recallService?.scheduleIndex(),
       });
-      registerIpcHandlers(database, logger, collector);
+      recallService.setContextProviders({
+        getActiveWindow: () => collector?.getActiveWindowSnapshot() ?? null,
+        isCurrentWindowBlocked: () =>
+          collector?.isCurrentWindowBlocked() ?? false,
+        isCollectorPaused: () => collector?.isPaused() ?? false,
+      });
+      registerIpcHandlers(database, logger, collector, recallService);
     } catch (error) {
       logger.error('Failed to initialize local database', error);
       dialog.showErrorBox(
@@ -208,9 +234,25 @@ if (!gotSingleInstanceLock) {
         isQuitting = true;
         app.quit();
       },
+      onCaptureScreenshot: () => {
+        if (!recallService) return;
+        void recallService
+          .captureScreenshot()
+          .then((result) => {
+            if (!result.ok && result.reason) {
+              showNotice(`截屏失败：${result.reason}`);
+            }
+          })
+          .catch((error: unknown) => {
+            showNotice(
+              `截屏失败：${error instanceof Error ? error.message : String(error)}`,
+            );
+          });
+      },
     });
     trayController.create();
     collector.start();
+    recallService.start();
 
     app.on('activate', () => {
       if (!mainWindow || mainWindow.isDestroyed()) {
@@ -242,6 +284,8 @@ if (!gotSingleInstanceLock) {
     trayController = null;
     collector?.stop();
     collector = null;
+    recallService?.stop();
+    recallService = null;
     if (database) {
       database.close();
       database = null;

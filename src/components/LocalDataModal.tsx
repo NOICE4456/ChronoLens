@@ -786,7 +786,7 @@ export function LocalDataModal({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
                   {(
                     [
                       ['Case', info.counts.cases],
@@ -796,6 +796,8 @@ export function LocalDataModal({
                       ['连线', info.counts.edges],
                       ['备份', info.counts.backups],
                       ['采集', info.counts.captures],
+                      ['切面', info.counts.timeSlices],
+                      ['截图', info.counts.screenshots],
                     ] as Array<[string, number]>
                   ).map(([label, value]) => (
                     <div

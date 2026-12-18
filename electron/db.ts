@@ -22,6 +22,16 @@ import type {
   CollectorConfig,
 } from '../src/types/capture';
 import type {
+  RecallHit,
+  RecallSearchQuery,
+  RecallSearchResponse,
+  ScreenshotOcrStatus,
+  ScreenshotRecord,
+  SliceContextResponse,
+  TimeSliceRecord,
+} from '../src/types/recall';
+import { normalizeIndexText, normalizeQueryText } from './recall/text';
+import type {
   CanvasEdge,
   CanvasNode,
   CaseDefinition,
@@ -141,6 +151,62 @@ const MIGRATIONS: ReadonlyArray<{ version: number; name: string; sql: string }> 
       );
       CREATE INDEX idx_captures_created ON captures(created_at DESC);
       CREATE INDEX idx_captures_kind ON captures(kind, created_at);
+    `,
+  },
+  {
+    version: 3,
+    name: 'recall_pipeline',
+    sql: `
+      CREATE TABLE time_slices (
+        id TEXT PRIMARY KEY,
+        start_at TEXT NOT NULL,
+        end_at TEXT NOT NULL,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        process_name TEXT NOT NULL DEFAULT '',
+        project_key TEXT NOT NULL DEFAULT '',
+        capture_count INTEGER NOT NULL DEFAULT 0,
+        kinds_json TEXT NOT NULL DEFAULT '[]',
+        processes_json TEXT NOT NULL DEFAULT '[]',
+        projects_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_time_slices_range ON time_slices(start_at, end_at);
+
+      ALTER TABLE captures ADD COLUMN slice_id TEXT;
+      CREATE INDEX idx_captures_slice ON captures(slice_id);
+
+      CREATE TABLE screenshots (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        slice_id TEXT,
+        original_name TEXT NOT NULL DEFAULT '',
+        image_path TEXT NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        bytes INTEGER NOT NULL,
+        original_bytes INTEGER NOT NULL DEFAULT 0,
+        phash TEXT NOT NULL,
+        ocr_text TEXT NOT NULL DEFAULT '',
+        ocr_status TEXT NOT NULL DEFAULT 'pending' CHECK (ocr_status IN ('pending', 'done', 'failed')),
+        ocr_engine TEXT NOT NULL DEFAULT '',
+        ocr_error TEXT,
+        meta_json TEXT
+      );
+      CREATE INDEX idx_screenshots_created ON screenshots(created_at);
+      CREATE INDEX idx_screenshots_slice ON screenshots(slice_id);
+      CREATE INDEX idx_screenshots_phash ON screenshots(phash);
+
+      CREATE VIRTUAL TABLE recall_fts USING fts5(
+        entity_type UNINDEXED,
+        entity_id UNINDEXED,
+        kind UNINDEXED,
+        created_at UNINDEXED,
+        title,
+        body,
+        tokenize = 'trigram'
+      );
     `,
   },
 ];
@@ -421,6 +487,83 @@ function rowToCapture(row: DbRow): CaptureRecord {
   };
 }
 
+const SCREENSHOT_OCR_STATUSES: readonly ScreenshotOcrStatus[] = [
+  'pending',
+  'done',
+  'failed',
+];
+
+function parseStringArray(raw: unknown): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function hammingHex(left: string, right: string): number {
+  const length = Math.max(left.length, right.length);
+  let distance = 0;
+  for (let i = 0; i < length; i += 1) {
+    const a = parseInt(left[i] ?? '0', 16);
+    const b = parseInt(right[i] ?? '0', 16);
+    const xor = (Number.isNaN(a) ? 0 : a) ^ (Number.isNaN(b) ? 0 : b);
+    let bits = xor & 0xf;
+    while (bits) {
+      distance += bits & 1;
+      bits >>= 1;
+    }
+  }
+  return distance;
+}
+
+function rowToTimeSlice(row: DbRow): TimeSliceRecord {
+  return {
+    id: asString(row.id),
+    startAt: asString(row.start_at),
+    endAt: asString(row.end_at),
+    title: asString(row.title),
+    summary: asString(row.summary),
+    processName: asString(row.process_name),
+    projectKey: asString(row.project_key),
+    captureCount: asNumber(row.capture_count),
+    kinds: parseStringArray(row.kinds_json),
+    processes: parseStringArray(row.processes_json),
+    projects: parseStringArray(row.projects_json),
+    createdAt: asString(row.created_at),
+    updatedAt: asString(row.updated_at),
+  };
+}
+
+function rowToScreenshot(row: DbRow): ScreenshotRecord {
+  const statusRaw = asString(row.ocr_status, 'pending');
+  const ocrStatus: ScreenshotOcrStatus = (
+    SCREENSHOT_OCR_STATUSES as readonly string[]
+  ).includes(statusRaw)
+    ? (statusRaw as ScreenshotOcrStatus)
+    : 'pending';
+  return {
+    id: asString(row.id),
+    createdAt: asString(row.created_at),
+    sliceId: typeof row.slice_id === 'string' && row.slice_id ? row.slice_id : null,
+    originalName: asString(row.original_name),
+    imagePath: asString(row.image_path),
+    width: asNumber(row.width),
+    height: asNumber(row.height),
+    bytes: asNumber(row.bytes),
+    originalBytes: asNumber(row.original_bytes),
+    phash: asString(row.phash),
+    ocrText: asString(row.ocr_text),
+    ocrStatus,
+    ocrEngine: asString(row.ocr_engine),
+    ocrError: typeof row.ocr_error === 'string' && row.ocr_error ? row.ocr_error : null,
+  };
+}
+
 function rowToSearchResult(row: DbRow): DesktopSearchResult {
   const entityType = asString(row.entity_type);
   return {
@@ -433,6 +576,23 @@ function rowToSearchResult(row: DbRow): DesktopSearchResult {
     title: asString(row.title),
     snippet: asString(row.snippet ?? row.body),
   };
+}
+
+export interface RecentDeleteReport {
+  deletedCaptures: number;
+  deletedScreenshots: number;
+  deletedSlices: number;
+  screenshotPaths: string[];
+}
+
+export interface UnslicedRecallItem {
+  entityType: 'capture' | 'screenshot';
+  id: string;
+  createdAt: string;
+  kind: string;
+  title: string;
+  detail: string;
+  metaJson: string | null;
 }
 
 export class LocalDatabase {
@@ -460,7 +620,10 @@ export class LocalDatabase {
       'unknown',
     );
     this.fts5Available = this.detectFts5();
-    this.migrate();
+    const appliedNow = this.migrate();
+    if (appliedNow.includes(3)) {
+      this.backfillRecallFtsFromCaptures();
+    }
     this.seedMissingCases();
     this.logger.info('SQLite ready', {
       path: paths.dbPath,
@@ -516,7 +679,7 @@ export class LocalDatabase {
     }
   }
 
-  private migrate(): void {
+  private migrate(): number[] {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version INTEGER PRIMARY KEY,
@@ -529,6 +692,7 @@ export class LocalDatabase {
         asNumber(row.version),
       ),
     );
+    const appliedNow: number[] = [];
     for (const migration of MIGRATIONS) {
       if (applied.has(migration.version)) continue;
       this.tx(() => {
@@ -540,8 +704,93 @@ export class LocalDatabase {
           nowIso(),
         );
       });
+      appliedNow.push(migration.version);
       this.logger.info(`Applied migration ${migration.version}: ${migration.name}`);
     }
+    return appliedNow;
+  }
+
+  /** 迁移 v3 后把已有 captures 补录进统一召回索引 recall_fts。 */
+  private backfillRecallFtsFromCaptures(): void {
+    try {
+      this.tx(() => {
+        this.run('DELETE FROM recall_fts');
+        const rows = this.all('SELECT * FROM captures ORDER BY created_at ASC');
+        for (const row of rows) {
+          const record = rowToCapture(row);
+          this.indexCaptureInRecallFts(record);
+        }
+        for (const row of this.all('SELECT * FROM screenshots ORDER BY created_at ASC')) {
+          this.indexScreenshotInRecallFts(rowToScreenshot(row));
+        }
+        for (const row of this.all('SELECT * FROM time_slices ORDER BY start_at ASC')) {
+          this.indexSliceInRecallFts(rowToTimeSlice(row));
+        }
+      });
+    } catch (error) {
+      this.logger.warn('Backfill recall_fts failed', { error: String(error) });
+    }
+  }
+
+  private indexCaptureInRecallFts(record: CaptureRecord): void {
+    this.run(
+      "DELETE FROM recall_fts WHERE entity_type = 'capture' AND entity_id = ?",
+      record.id,
+    );
+    const body = [record.detail, record.sourceLabel]
+      .filter((part) => part && part.trim().length > 0)
+      .join('\n');
+    this.run(
+      `INSERT INTO recall_fts (entity_type, entity_id, kind, created_at, title, body)
+       VALUES ('capture', ?, ?, ?, ?, ?)`,
+      record.id,
+      record.kind,
+      record.createdAt,
+      normalizeIndexText(record.title),
+      normalizeIndexText(body),
+    );
+  }
+
+  private indexScreenshotInRecallFts(record: ScreenshotRecord): void {
+    this.run(
+      "DELETE FROM recall_fts WHERE entity_type = 'screenshot' AND entity_id = ?",
+      record.id,
+    );
+    const title = `截图 OCR · ${record.originalName || record.id}`;
+    const body = [record.ocrText, record.ocrEngine ? `OCR ${record.ocrEngine}` : '']
+      .filter((part) => part && part.trim().length > 0)
+      .join('\n');
+    this.run(
+      `INSERT INTO recall_fts (entity_type, entity_id, kind, created_at, title, body)
+       VALUES ('screenshot', ?, 'screenshot', ?, ?, ?)`,
+      record.id,
+      record.createdAt,
+      normalizeIndexText(title),
+      normalizeIndexText(body),
+    );
+  }
+
+  private indexSliceInRecallFts(record: TimeSliceRecord): void {
+    this.run(
+      "DELETE FROM recall_fts WHERE entity_type = 'slice' AND entity_id = ?",
+      record.id,
+    );
+    const body = [
+      record.summary,
+      record.processName ? `进程：${record.processName}` : '',
+      record.projectKey ? `项目：${record.projectKey}` : '',
+      record.kinds.length ? `来源：${record.kinds.join(' / ')}` : '',
+    ]
+      .filter((part) => part && part.trim().length > 0)
+      .join('\n');
+    this.run(
+      `INSERT INTO recall_fts (entity_type, entity_id, kind, created_at, title, body)
+       VALUES ('slice', ?, 'slice', ?, ?, ?)`,
+      record.id,
+      record.startAt,
+      normalizeIndexText(record.title),
+      normalizeIndexText(body),
+    );
   }
 
   private setSetting(key: string, value: string): void {
@@ -945,6 +1194,7 @@ export class LocalDatabase {
           record.meta ? JSON.stringify(record.meta) : null,
           Math.max(0, Math.trunc(record.redactions)),
         );
+        this.indexCaptureInRecallFts({ ...record, kind });
         count += 1;
       }
     });
@@ -972,23 +1222,410 @@ export class LocalDatabase {
   }
 
   /**
-   * 物理删除指定时间之后的采集记录：secure_delete 覆写删除页 → 截断 WAL → VACUUM 重写数据库文件。
+   * 物理删除指定时间之后的采集记录、截图与相关切片：
+   * secure_delete 覆写删除页 → 截断 WAL → VACUUM 重写数据库文件。
    */
-  deleteCapturesSince(iso: string): number {
-    const result = this.db
-      .prepare('DELETE FROM captures WHERE created_at >= ?')
-      .run(iso);
-    const changes = asNumber(result.changes);
+  deleteCapturesSince(iso: string): RecentDeleteReport {
+    const report: RecentDeleteReport = {
+      deletedCaptures: 0,
+      deletedScreenshots: 0,
+      deletedSlices: 0,
+      screenshotPaths: [],
+    };
+    this.tx(() => {
+      for (const row of this.all('SELECT id FROM captures WHERE created_at >= ?', iso)) {
+        this.run(
+          "DELETE FROM recall_fts WHERE entity_type = 'capture' AND entity_id = ?",
+          asString(row.id),
+        );
+      }
+      for (const row of this.all('SELECT * FROM screenshots WHERE created_at >= ?', iso)) {
+        const shot = rowToScreenshot(row);
+        report.deletedScreenshots += 1;
+        report.screenshotPaths.push(shot.imagePath);
+        this.run(
+          "DELETE FROM recall_fts WHERE entity_type = 'screenshot' AND entity_id = ?",
+          shot.id,
+        );
+        this.run('DELETE FROM screenshots WHERE id = ?', shot.id);
+      }
+      for (const row of this.all('SELECT id FROM time_slices WHERE end_at >= ?', iso)) {
+        const sliceId = asString(row.id);
+        report.deletedSlices += 1;
+        this.run(
+          "DELETE FROM recall_fts WHERE entity_type = 'slice' AND entity_id = ?",
+          sliceId,
+        );
+        this.run('DELETE FROM time_slices WHERE id = ?', sliceId);
+        this.run('UPDATE captures SET slice_id = NULL WHERE slice_id = ?', sliceId);
+        this.run('UPDATE screenshots SET slice_id = NULL WHERE slice_id = ?', sliceId);
+      }
+      const result = this.db
+        .prepare('DELETE FROM captures WHERE created_at >= ?')
+        .run(iso);
+      report.deletedCaptures = asNumber(result.changes);
+    });
     try {
       this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       this.db.exec('VACUUM');
     } catch (error) {
       this.logger.warn('Post-delete compaction failed', { error: String(error) });
     }
-    if (changes > 0) {
-      this.logger.info('Captures physically deleted', { since: iso, changes });
+    if (report.deletedCaptures > 0 || report.deletedScreenshots > 0 || report.deletedSlices > 0) {
+      this.logger.info('Captures physically deleted', { since: iso, ...report, screenshotPaths: undefined });
     }
-    return changes;
+    return report;
+  }
+
+  // ── 截图与时光切面（recall pipeline） ─────────────────────────────
+
+  insertScreenshot(record: ScreenshotRecord, meta?: CaptureMeta): void {
+    this.tx(() => {
+      this.run(
+        `INSERT OR REPLACE INTO screenshots
+          (id, created_at, slice_id, original_name, image_path, width, height, bytes, original_bytes, phash, ocr_text, ocr_status, ocr_engine, ocr_error, meta_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        record.id,
+        record.createdAt,
+        record.sliceId,
+        record.originalName,
+        record.imagePath,
+        record.width,
+        record.height,
+        record.bytes,
+        record.originalBytes,
+        record.phash,
+        record.ocrText,
+        record.ocrStatus,
+        record.ocrEngine,
+        record.ocrError,
+        meta ? JSON.stringify(meta) : null,
+      );
+      this.indexScreenshotInRecallFts(record);
+    });
+  }
+
+  getScreenshot(id: string): ScreenshotRecord | null {
+    const row = this.get('SELECT * FROM screenshots WHERE id = ?', id);
+    return row ? rowToScreenshot(row) : null;
+  }
+
+  listScreenshots(limit = 50): ScreenshotRecord[] {
+    const safeLimit = Math.min(500, Math.max(1, Math.trunc(limit)));
+    return this.all(
+      'SELECT * FROM screenshots ORDER BY created_at DESC, rowid DESC LIMIT ?',
+      safeLimit,
+    ).map(rowToScreenshot);
+  }
+
+  updateScreenshotOcr(
+    id: string,
+    status: ScreenshotOcrStatus,
+    ocrText: string,
+    engine: string,
+    error: string | null,
+  ): ScreenshotRecord | null {
+    this.tx(() => {
+      this.run(
+        'UPDATE screenshots SET ocr_text = ?, ocr_status = ?, ocr_engine = ?, ocr_error = ? WHERE id = ?',
+        ocrText,
+        status,
+        engine,
+        error,
+        id,
+      );
+      const row = this.get('SELECT * FROM screenshots WHERE id = ?', id);
+      if (row) this.indexScreenshotInRecallFts(rowToScreenshot(row));
+    });
+    return this.getScreenshot(id);
+  }
+
+  findDuplicateScreenshot(
+    phash: string,
+    maxDistance = 6,
+    sinceIso?: string,
+  ): { id: string; distance: number } | null {
+    const rows = sinceIso
+      ? this.all(
+          'SELECT id, phash FROM screenshots WHERE created_at >= ? ORDER BY created_at DESC LIMIT 500',
+          sinceIso,
+        )
+      : this.all('SELECT id, phash FROM screenshots ORDER BY created_at DESC LIMIT 500');
+    let best: { id: string; distance: number } | null = null;
+    for (const row of rows) {
+      const distance = hammingHex(phash, asString(row.phash));
+      if (distance <= maxDistance && (!best || distance < best.distance)) {
+        best = { id: asString(row.id), distance };
+      }
+    }
+    return best;
+  }
+
+  getUnslicedRecallItems(limit = 200): UnslicedRecallItem[] {
+    const safeLimit = Math.min(1000, Math.max(1, Math.trunc(limit)));
+    const rows = this.all(
+      `SELECT 'capture' AS entity_type, id AS id, created_at AS created_at, kind AS kind,
+              title AS title, detail AS detail, meta_json AS meta_json
+       FROM captures WHERE slice_id IS NULL
+       UNION ALL
+       SELECT 'screenshot' AS entity_type, id AS id, created_at AS created_at,
+              'screenshot' AS kind, ('截图 · ' || original_name) AS title,
+              ocr_text AS detail, meta_json AS meta_json
+       FROM screenshots WHERE slice_id IS NULL
+       ORDER BY created_at ASC LIMIT ?`,
+      safeLimit,
+    );
+    return rows.map((row) => ({
+      entityType: asString(row.entity_type) === 'screenshot' ? 'screenshot' : 'capture',
+      id: asString(row.id),
+      createdAt: asString(row.created_at),
+      kind: asString(row.kind),
+      title: asString(row.title),
+      detail: asString(row.detail),
+      metaJson: typeof row.meta_json === 'string' ? row.meta_json : null,
+    }));
+  }
+
+  listSlicesForAggregation(sinceIso: string): TimeSliceRecord[] {
+    return this.all(
+      'SELECT * FROM time_slices WHERE end_at >= ? ORDER BY start_at ASC, id ASC',
+      sinceIso,
+    ).map(rowToTimeSlice);
+  }
+
+  saveTimeSlice(slice: TimeSliceRecord): void {
+    this.tx(() => {
+      this.run(
+        `INSERT INTO time_slices
+          (id, start_at, end_at, title, summary, process_name, project_key, capture_count, kinds_json, processes_json, projects_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           start_at = excluded.start_at,
+           end_at = excluded.end_at,
+           title = excluded.title,
+           summary = excluded.summary,
+           process_name = excluded.process_name,
+           project_key = excluded.project_key,
+           capture_count = excluded.capture_count,
+           kinds_json = excluded.kinds_json,
+           processes_json = excluded.processes_json,
+           projects_json = excluded.projects_json,
+           updated_at = excluded.updated_at`,
+        slice.id,
+        slice.startAt,
+        slice.endAt,
+        slice.title,
+        slice.summary,
+        slice.processName,
+        slice.projectKey,
+        slice.captureCount,
+        JSON.stringify(slice.kinds),
+        JSON.stringify(slice.processes),
+        JSON.stringify(slice.projects),
+        slice.createdAt,
+        slice.updatedAt,
+      );
+      this.indexSliceInRecallFts(slice);
+    });
+  }
+
+  assignRecallItemToSlice(
+    entityType: 'capture' | 'screenshot',
+    id: string,
+    sliceId: string,
+  ): void {
+    if (entityType === 'screenshot') {
+      this.run('UPDATE screenshots SET slice_id = ? WHERE id = ?', sliceId, id);
+    } else {
+      this.run('UPDATE captures SET slice_id = ? WHERE id = ?', sliceId, id);
+    }
+  }
+
+  getSliceItems(sliceId: string): {
+    captures: CaptureRecord[];
+    screenshots: ScreenshotRecord[];
+  } {
+    const captures = this.all(
+      'SELECT * FROM captures WHERE slice_id = ? ORDER BY created_at ASC, rowid ASC',
+      sliceId,
+    ).map(rowToCapture);
+    const screenshots = this.all(
+      'SELECT * FROM screenshots WHERE slice_id = ? ORDER BY created_at ASC, rowid ASC',
+      sliceId,
+    ).map(rowToScreenshot);
+    return { captures, screenshots };
+  }
+
+  getTimeSlice(id: string): TimeSliceRecord | null {
+    const row = this.get('SELECT * FROM time_slices WHERE id = ?', id);
+    return row ? rowToTimeSlice(row) : null;
+  }
+
+  listTimeSlices(options: { limit?: number; from?: string | null; to?: string | null } = {}): TimeSliceRecord[] {
+    const safeLimit = Math.min(200, Math.max(1, Math.trunc(options.limit ?? 20)));
+    const from = options.from ?? null;
+    const to = options.to ?? null;
+    let sql = 'SELECT * FROM time_slices WHERE 1 = 1';
+    const params: SqlParam[] = [];
+    if (from) {
+      sql += ' AND end_at >= ?';
+      params.push(from);
+    }
+    if (to) {
+      sql += ' AND start_at <= ?';
+      params.push(to);
+    }
+    sql += ' ORDER BY start_at DESC, id DESC LIMIT ?';
+    params.push(safeLimit);
+    return this.all(sql, ...params).map(rowToTimeSlice);
+  }
+
+  getCaptureMetaJson(id: string): string | null {
+    const row = this.get('SELECT meta_json FROM captures WHERE id = ?', id);
+    return typeof row?.meta_json === 'string' ? row.meta_json : null;
+  }
+
+  getScreenshotsMetaJson(sliceId: string): Map<string, string | null> {
+    const rows = this.all(
+      'SELECT id, meta_json FROM screenshots WHERE slice_id = ?',
+      sliceId,
+    );
+    return new Map(
+      rows.map((row) => [
+        asString(row.id),
+        typeof row.meta_json === 'string' ? row.meta_json : null,
+      ]),
+    );
+  }
+
+  countTimeSlices(): number {
+    return asNumber(this.get('SELECT COUNT(*) AS count FROM time_slices')?.count);
+  }
+
+  getSliceContext(sliceId: string): SliceContextResponse | null {
+    const slice = this.getTimeSlice(sliceId);
+    if (!slice) return null;
+    const items = this.getSliceItems(sliceId);
+    return { slice, ...items };
+  }
+
+  searchRecall(input: RecallSearchQuery): RecallSearchResponse {
+    const rawQuery = typeof input?.query === 'string' ? input.query : '';
+    const query = rawQuery.trim();
+    const normalized = normalizeQueryText(query);
+    if (!normalized) {
+      return { query, normalizedQuery: '', engine: 'fts5', results: [], total: 0 };
+    }
+    const limit = Math.min(100, Math.max(1, Math.trunc(Number(input.limit) || 30)));
+    const kinds = Array.isArray(input.kinds)
+      ? input.kinds.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : [];
+    const from = typeof input.from === 'string' && input.from ? input.from : null;
+    const to = typeof input.to === 'string' && input.to ? input.to : null;
+
+    const baseSelect = `SELECT recall_fts.entity_type AS entity_type,
+             recall_fts.entity_id AS entity_id,
+             recall_fts.kind AS kind,
+             recall_fts.title AS title,
+             recall_fts.created_at AS created_at,
+             COALESCE(c.slice_id, s.slice_id, ts.id) AS slice_id,
+             ts.start_at AS slice_start,
+             ts.end_at AS slice_end,
+             ts.title AS slice_title,
+             COALESCE(c.source_label, '') AS source_label`;
+
+    const joins = `FROM recall_fts
+       LEFT JOIN captures c ON recall_fts.entity_type = 'capture' AND c.id = recall_fts.entity_id
+       LEFT JOIN screenshots s ON recall_fts.entity_type = 'screenshot' AND s.id = recall_fts.entity_id
+       LEFT JOIN time_slices ts ON recall_fts.entity_type = 'slice' AND ts.id = recall_fts.entity_id`;
+
+    const charLength = Array.from(normalized).length;
+    if (this.fts5Available && charLength >= 3) {
+      try {
+        const phrase = `"${normalized.replace(/"/g, '""')}"`;
+        const params: SqlParam[] = [phrase];
+        let sql = `${baseSelect},
+               snippet(recall_fts, 5, '', '', '…', 16) AS snippet
+        ${joins}
+        WHERE recall_fts MATCH ?`;
+        if (kinds.length > 0) {
+          sql += ` AND recall_fts.kind IN (${kinds.map(() => '?').join(', ')})`;
+          params.push(...kinds);
+        }
+        if (from) {
+          sql += ' AND recall_fts.created_at >= ?';
+          params.push(from);
+        }
+        if (to) {
+          sql += ' AND recall_fts.created_at <= ?';
+          params.push(to);
+        }
+        sql += ' ORDER BY bm25(recall_fts), recall_fts.created_at DESC LIMIT ?';
+        params.push(limit);
+        const rows = this.all(sql, ...params);
+        const results = rows.map((row) => this.rowToRecallHit(row));
+        return { query, normalizedQuery: normalized, engine: 'fts5', results, total: results.length };
+      } catch (error) {
+        this.logger.warn('Recall FTS5 query failed, falling back to LIKE', {
+          normalized,
+          error: String(error),
+        });
+      }
+    }
+
+    const escaped = normalized.replace(/[\\%_]/g, '\\$&');
+    const like = `%${escaped}%`;
+    const params: SqlParam[] = [like, like];
+    let sql = `${baseSelect},
+             recall_fts.body AS body
+      ${joins}
+      WHERE (recall_fts.title LIKE ? ESCAPE '\\' OR recall_fts.body LIKE ? ESCAPE '\\')`;
+    if (kinds.length > 0) {
+      sql += ` AND recall_fts.kind IN (${kinds.map(() => '?').join(', ')})`;
+      params.push(...kinds);
+    }
+    if (from) {
+      sql += ' AND recall_fts.created_at >= ?';
+      params.push(from);
+    }
+    if (to) {
+      sql += ' AND recall_fts.created_at <= ?';
+      params.push(to);
+    }
+    sql += ' ORDER BY recall_fts.created_at DESC LIMIT ?';
+    params.push(limit);
+    const rows = this.all(sql, ...params).map((row) => this.rowToRecallHit(row));
+    return {
+      query,
+      normalizedQuery: normalized,
+      engine: 'like',
+      results: rows,
+      total: rows.length,
+    };
+  }
+
+  private rowToRecallHit(row: DbRow): RecallHit {
+    const entityTypeRaw = asString(row.entity_type);
+    const entityType: RecallHit['entityType'] =
+      entityTypeRaw === 'screenshot'
+        ? 'screenshot'
+        : entityTypeRaw === 'slice'
+          ? 'slice'
+          : 'capture';
+    const sliceId = typeof row.slice_id === 'string' && row.slice_id ? row.slice_id : null;
+    return {
+      entityType,
+      entityId: asString(row.entity_id),
+      kind: asString(row.kind),
+      title: asString(row.title),
+      snippet: asString(row.snippet ?? row.body),
+      createdAt: asString(row.created_at),
+      sliceId,
+      sliceStart: typeof row.slice_start === 'string' ? row.slice_start : null,
+      sliceEnd: typeof row.slice_end === 'string' ? row.slice_end : null,
+      sliceTitle: asString(row.slice_title),
+      sourceLabel: asString(row.source_label),
+    };
   }
 
   getAppInfo(appVersion: string, isPackaged: boolean): DesktopAppInfo {
@@ -1010,6 +1647,8 @@ export class LocalDatabase {
       edges: count('edges'),
       backups,
       captures: count('captures'),
+      timeSlices: count('time_slices'),
+      screenshots: count('screenshots'),
     };
     const dbSize = fs.existsSync(this.paths.dbPath)
       ? fs.statSync(this.paths.dbPath).size

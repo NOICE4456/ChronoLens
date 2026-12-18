@@ -33,6 +33,7 @@ import { Canvas, type CanvasHandle } from './components/Canvas';
 import { ExportModal } from './components/ExportModal';
 import { Inspector } from './components/Inspector';
 import { LocalDataModal } from './components/LocalDataModal';
+import { RecallModal } from './components/RecallModal';
 import { ResetModal } from './components/ResetModal';
 import { TimelineSidebar } from './components/TimelineSidebar';
 import { Toasts, type ToastItem, type ToastTone } from './components/Toasts';
@@ -60,6 +61,7 @@ export default function App() {
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
   const [modal, setModal] = useState<'export' | 'reset' | null>(null);
   const [localDataOpen, setLocalDataOpen] = useState(false);
+  const [recallOpen, setRecallOpen] = useState(false);
   const [storageBackend, setStorageBackend] = useState<
     'loading' | 'sqlite' | 'localStorage'
   >(() => (getDesktopBridge() ? 'loading' : 'localStorage'));
@@ -726,13 +728,24 @@ export default function App() {
         (event.ctrlKey || event.metaKey) &&
         event.key.toLowerCase() === 'k'
       ) {
-        if (!modal && !localDataOpen) {
+        if (!modal && !localDataOpen && !recallOpen) {
           event.preventDefault();
           setLocalDataOpen(true);
         }
         return;
       }
-      if (modal || localDataOpen) return;
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.shiftKey &&
+        event.key.toLowerCase() === 'f'
+      ) {
+        event.preventDefault();
+        if (!modal && !localDataOpen && !recallOpen) {
+          setRecallOpen(true);
+        }
+        return;
+      }
+      if (modal || localDataOpen || recallOpen) return;
       if (event.key === 'Escape') {
         if (selection.nodeIds.length || selection.edgeId || selection.eventId) {
           event.preventDefault();
@@ -796,6 +809,7 @@ export default function App() {
           onEventClick={handleTimelineEventClick}
           onAddEvent={(eventId) => addEventToCanvas(eventId)}
           onOpenLocalData={() => setLocalDataOpen(true)}
+          onOpenRecall={() => setRecallOpen(true)}
         />
 
         <section className="relative flex min-h-0 min-w-0 flex-1">
@@ -804,7 +818,7 @@ export default function App() {
             caseDef={caseDef}
             workspace={workspace}
             selection={selection}
-            disabled={modal !== null || localDataOpen}
+            disabled={modal !== null || localDataOpen || recallOpen}
             fitSignal={fitSignal}
             timelineSeedNodeIds={timelineLink.seedNodeIds}
             timelineLinkedNodeIds={timelineLink.linkedNodeIds}
@@ -856,6 +870,15 @@ export default function App() {
         onToast={pushToast}
         onSaveExport={handleSaveExportToDisk}
         onSelectResult={handleLocateSearchResult}
+      />
+      <RecallModal
+        open={recallOpen}
+        onClose={() => setRecallOpen(false)}
+        onToast={pushToast}
+        onLocateCaseResult={(result) => {
+          setRecallOpen(false);
+          handleLocateSearchResult(result);
+        }}
       />
       <Toasts toasts={toasts} />
     </div>
