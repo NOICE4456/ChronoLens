@@ -53,47 +53,42 @@ export function TimelineSidebar({
   ).length;
 
   return (
-    <aside className="timeline-sidebar flex w-[336px] shrink-0 flex-col border-r border-white/[0.06]">
-      <div className="border-b border-white/[0.06] px-4 pb-3.5 pt-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="grid h-6 w-6 place-items-center rounded-lg border border-cyan-300/20 bg-cyan-400/10 text-cyan-300">
-              <Clock3 size={13} />
-            </span>
-            <h2 className="text-[12.5px] font-bold tracking-wide text-slate-100">
-              时间切片
-            </h2>
-            <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-[0.08em] text-slate-500">
-              TIMELINE
-            </span>
-          </div>
-          <span className="font-mono text-[9.5px] text-slate-500">
-            {caseDef.slices.length} slices · {caseDef.events.length} events
+    <aside className="timeline-sidebar flex w-[336px] shrink-0 flex-col border-r border-line">
+      <div className="border-b border-line px-4 pb-3.5 pt-3.5">
+        <div className="flex items-center gap-2">
+          <span className="grid h-6 w-6 place-items-center rounded-lg border border-accent-line bg-accent-soft text-accent">
+            <Clock3 size={13} />
+          </span>
+          <h2 className="text-[12.5px] font-bold tracking-wide text-ink">
+            时间切片
+          </h2>
+          <span className="ml-0.5 font-mono text-[10.5px] font-semibold text-muted">
+            {caseDef.slices.length}/{caseDef.events.length}
           </span>
         </div>
-        <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
+        <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
           拖动游标或点击切片，联动高亮画布中的证据与相邻节点。
         </p>
 
         <div className="mt-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[9.5px] font-bold uppercase tracking-[0.17em] text-slate-500">
+            <span className="text-[9.5px] font-bold uppercase tracking-[0.17em] text-muted">
               时间游标 / Cursor
             </span>
-            <span className="rounded-md border border-cyan-300/25 bg-cyan-400/10 px-2 py-0.5 font-mono text-[11px] font-bold text-cyan-200">
+            <span className="rounded-md border border-accent-line bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-bold text-accent">
               {cursorLabel}
             </span>
           </div>
           <div className="relative mt-1.5 h-10 select-none">
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 flex h-[8px] -translate-y-1/2 gap-[2px] overflow-hidden rounded-full border border-white/[0.05] bg-white/[0.03]">
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 flex h-[8px] -translate-y-1/2 gap-[2px] overflow-hidden rounded-full border border-line bg-panel">
               {caseDef.slices.map((slice) => (
                 <div
                   key={slice.id}
                   style={{ flexGrow: slice.endMinute - slice.startMinute }}
                   className={`h-full transition-colors ${
                     slice.id === activeSliceId
-                      ? 'bg-gradient-to-r from-cyan-400/90 to-sky-400/70'
-                      : 'bg-slate-600/45'
+                      ? 'bg-accent'
+                      : 'bg-line-strong'
                   }`}
                 />
               ))}
@@ -106,9 +101,7 @@ export function TimelineSidebar({
                   key={event.id}
                   title={`${event.timestamp} ${event.title}`}
                   className={`pointer-events-none absolute top-[28px] h-[4px] w-[4px] -translate-x-1/2 rounded-full ${
-                    inActive
-                      ? 'bg-cyan-200 shadow-[0_0_6px_rgba(103,232,249,0.9)]'
-                      : 'bg-slate-600'
+                    inActive ? 'bg-accent' : 'bg-line-strong'
                   }`}
                   style={{ left: `${pct}%` }}
                 />
@@ -125,9 +118,9 @@ export function TimelineSidebar({
               aria-label="时间游标"
             />
           </div>
-          <div className="mt-0.5 flex items-center justify-between font-mono text-[9.5px] text-slate-600">
+          <div className="mt-0.5 flex items-center justify-between font-mono text-[9.5px] text-muted">
             <span>{caseDef.timeStartLabel}</span>
-            <span className="text-slate-700">拖动定位事件 · 游标联动画布</span>
+            <span className="whitespace-nowrap text-muted">拖动联动画布</span>
             <span>{caseDef.timeEndLabel}</span>
           </div>
         </div>
@@ -154,29 +147,25 @@ export function TimelineSidebar({
                   <span className="slice-index">S{slice.order}</span>
                   <span
                     className={`font-mono text-[10.5px] font-semibold ${
-                      isActive ? 'text-cyan-100/90' : 'text-slate-400'
+                      isActive ? 'text-ink' : 'text-ink-2'
                     }`}
                   >
                     {sliceRangeLabel(caseDef, slice.startMinute, slice.endMinute)}
                   </span>
-                  <span className="rounded border border-white/[0.07] bg-white/[0.03] px-1.5 py-px font-mono text-[9px] text-slate-500">
+                  <span className="rounded border border-line bg-panel px-1.5 py-px font-mono text-[9px] text-muted">
                     {formatSliceDuration(slice.startMinute, slice.endMinute)}
                   </span>
-                  <span className="ml-auto flex items-center gap-1.5 font-mono text-[9.5px] text-slate-500">
+                  <span className="ml-auto flex items-center gap-1.5 font-mono text-[9.5px] text-muted">
                     {sliceEvents.length}
                     {isActive && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                     )}
                   </span>
                 </div>
-                <div
-                  className={`mt-1.5 pl-[32px] text-[12px] font-bold tracking-tight ${
-                    isActive ? 'text-cyan-50' : 'text-slate-200'
-                  }`}
-                >
+                <div className="mt-1.5 pl-[32px] text-[12px] font-bold tracking-tight text-ink">
                   {slice.title}
                 </div>
-                <div className="mt-0.5 pl-[32px] text-[10.5px] leading-snug text-slate-500">
+                <div className="mt-0.5 pl-[32px] text-[10.5px] leading-snug text-muted">
                   {slice.hint}
                 </div>
               </button>
@@ -219,34 +208,34 @@ export function TimelineSidebar({
                     >
                       <GripVertical
                         size={12}
-                        className="ml-0.5 shrink-0 text-slate-600 transition-colors group-hover:text-slate-400"
+                        className="ml-0.5 shrink-0 text-muted transition-colors group-hover:text-ink-2"
                       />
                       <SourceIcon type={event.sourceType} size={13} compact />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[10px] font-semibold text-slate-400">
+                          <span className="font-mono text-[10px] font-semibold text-ink-2">
                             {event.timestamp}
                           </span>
                           {placedNodeId ? (
-                            <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-emerald-300/85">
+                            <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-sage">
                               <CircleCheck size={10} />
                               已入画布
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-0.5 text-[9.5px] font-medium text-amber-300/75">
+                            <span className="inline-flex items-center gap-0.5 text-[9.5px] font-medium text-ochre">
                               <CircleDot size={9} />
                               未入画布
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 line-clamp-2 text-[11.5px] font-semibold leading-[1.4] text-slate-200">
+                        <div className="mt-0.5 line-clamp-2 text-[11.5px] font-semibold leading-[1.4] text-ink">
                           {event.title}
                         </div>
                       </div>
                       {placedNodeId ? (
                         <Crosshair
                           size={13}
-                          className="mr-1 shrink-0 text-slate-600 transition-colors group-hover:text-cyan-300"
+                          className="mr-1 shrink-0 text-muted transition-colors group-hover:text-accent"
                         />
                       ) : (
                         <button
@@ -271,13 +260,13 @@ export function TimelineSidebar({
         })}
       </div>
 
-      <footer className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-black/15 px-4 py-2.5 text-[10px] text-slate-500">
-        <span className="flex items-center gap-1.5">
+      <footer className="flex items-center justify-between gap-2 border-t border-line bg-panel px-4 py-2.5 text-[10px] text-muted">
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
           <GripVertical size={12} />
-          拖动事件到画布，或点击「加入」
+          拖动或点击「加入」画布
         </span>
-        <span className="font-mono text-[9.5px] text-slate-500">
-          {unplacedCount} 未入画布
+        <span className="shrink-0 whitespace-nowrap font-mono text-[9.5px] text-muted">
+          {unplacedCount} 游离
         </span>
       </footer>
     </aside>

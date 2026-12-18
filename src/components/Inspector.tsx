@@ -53,17 +53,19 @@ function DrawerHeader({
   eyebrow,
   title,
   icon,
-  toneClass = 'border-cyan-300/20 bg-cyan-400/10 text-cyan-300',
+  toneClass = 'border-accent-line bg-accent-soft text-accent',
+  showInspectorPrefix = true,
   onClose,
 }: {
   eyebrow: string;
   title: string;
   icon: ReactNode;
   toneClass?: string;
+  showInspectorPrefix?: boolean;
   onClose: () => void;
 }) {
   return (
-    <header className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3.5">
+    <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
       <div className="flex min-w-0 items-center gap-2.5">
         <span
           className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl border ${toneClass}`}
@@ -71,10 +73,10 @@ function DrawerHeader({
           {icon}
         </span>
         <div className="min-w-0">
-          <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">
-            Inspector · {eyebrow}
+          <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-muted">
+            {showInspectorPrefix ? `Inspector · ${eyebrow}` : eyebrow}
           </div>
-          <div className="mt-0.5 truncate text-[13px] font-bold tracking-tight text-slate-100">
+          <div className="mt-0.5 truncate text-[13px] font-bold tracking-tight text-ink">
             {title}
           </div>
         </div>
@@ -94,7 +96,7 @@ function DrawerHeader({
 
 function AutoSaved() {
   return (
-    <span className="flex items-center gap-1 text-[9.5px] font-medium normal-case tracking-normal text-emerald-300/65">
+    <span className="flex items-center gap-1 text-[9.5px] font-medium normal-case tracking-normal text-sage">
       <Check size={10} />
       自动保存到本地
     </span>
@@ -142,7 +144,7 @@ function EventDetailFields({
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <div className="font-mono text-[22px] font-bold leading-none tracking-tight text-slate-50">
+        <div className="font-mono text-[22px] font-bold leading-none tracking-tight text-ink">
           {event.timestamp}
         </div>
         <span
@@ -157,26 +159,23 @@ function EventDetailFields({
             className="h-1.5 w-1.5 rounded-full"
             style={{ backgroundColor: sourceMeta.color }}
           />
-          {sourceMeta.label} · {event.sourceLabel}
+          {event.sourceLabel}
         </span>
       </div>
 
-      <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-2 text-[10.5px] text-slate-400">
-        <Clock3 size={12} className="shrink-0 text-cyan-300/70" />
+      <div className="flex items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-2 text-[10.5px] text-ink-2">
+        <Clock3 size={12} className="shrink-0 text-accent/75" />
         <span className="truncate">{sliceText}</span>
       </div>
 
       <div>
         <div className="field-label">
           <span>事件摘要</span>
-          <span className="font-mono text-[9px] normal-case tracking-normal text-slate-600">
-            {event.id}
-          </span>
         </div>
-        <h3 className="text-[14px] font-bold leading-snug tracking-tight text-slate-50">
+        <h3 className="text-[14px] font-bold leading-snug tracking-tight text-ink">
           {event.title}
         </h3>
-        <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">
+        <p className="mt-1.5 text-[12px] leading-relaxed text-ink-2">
           {event.summary}
         </p>
       </div>
@@ -190,7 +189,7 @@ function EventDetailFields({
           <ChevronRight size={14} className="raw-chevron" />
           <FileText size={13} />
           原始日志与截图占位
-          <span className="ml-auto font-mono text-[9px] font-medium tracking-wide text-slate-600">
+          <span className="ml-auto font-mono text-[9px] font-medium tracking-wide text-muted">
             RAW · {event.sourceType.toUpperCase()}
           </span>
         </summary>
@@ -198,24 +197,24 @@ function EventDetailFields({
           {event.rawLog ? (
             <pre className="raw-log scroll-slim">{event.rawLog}</pre>
           ) : (
-            <div className="text-[11px] text-slate-500">暂无原始日志片段。</div>
+            <div className="text-[11px] text-muted">暂无原始日志片段。</div>
           )}
           {event.screenshotHint ? (
             <div className="raw-shot">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-cyan-300/20 bg-cyan-400/[0.08] text-cyan-300">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-accent-line bg-accent-soft text-accent">
                 <ImageIcon size={16} />
               </span>
               <div className="min-w-0">
-                <div className="text-[11.5px] font-semibold text-slate-300">
+                <div className="text-[11.5px] font-semibold text-ink-2">
                   截图占位
                 </div>
-                <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
+                <div className="mt-0.5 truncate font-mono text-[10px] text-muted">
                   {event.screenshotHint}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-dashed border-white/10 px-3 py-2 text-[10.5px] leading-relaxed text-slate-600">
+            <div className="rounded-lg border border-dashed border-line px-3 py-2 text-[10.5px] leading-relaxed text-muted">
               本条事件没有截图附件。v1 仅保留占位，不加载真实图片。
             </div>
           )}
@@ -250,12 +249,12 @@ function RelatedEdges({
     <div>
       <div className="field-label">
         <span>关联连线</span>
-        <span className="font-mono text-[9px] normal-case tracking-normal text-slate-600">
+        <span className="font-mono text-[9px] normal-case tracking-normal text-muted">
           {related.length}
         </span>
       </div>
       {related.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-white/10 px-3 py-3 text-[11px] leading-relaxed text-slate-500">
+        <div className="rounded-xl border border-dashed border-line px-3 py-3 text-[11px] leading-relaxed text-muted">
           暂无连线。从节点右侧锚点按住拖到另一个节点，即可建立有向关系。
         </div>
       ) : (
@@ -267,9 +266,9 @@ function RelatedEdges({
             return (
               <div
                 key={edge.id}
-                className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 py-2 text-[11px]"
+                className="flex items-center gap-2 rounded-lg border border-line bg-panel px-2.5 py-2 text-[11px]"
               >
-                <span className="shrink-0 font-mono text-[9px] font-semibold uppercase text-slate-600">
+                <span className="shrink-0 font-mono text-[9px] font-semibold uppercase text-muted">
                   {isOutgoing ? 'OUT' : 'IN'}
                 </span>
                 <span
@@ -279,8 +278,8 @@ function RelatedEdges({
                 <span className="shrink-0 font-semibold" style={{ color: meta.color }}>
                   {meta.label}
                 </span>
-                <ArrowRight size={11} className="shrink-0 text-slate-600" />
-                <span className="min-w-0 flex-1 truncate text-slate-300">
+                <ArrowRight size={11} className="shrink-0 text-muted" />
+                <span className="min-w-0 flex-1 truncate text-ink-2">
                   {labelOf(other)}
                 </span>
               </div>
@@ -309,10 +308,10 @@ function NodeRefBlock({
     node.nodeType === 'event' ? 'E' : node.nodeType === 'hypothesis' ? 'H' : 'C';
   const tone =
     node.nodeType === 'event'
-      ? 'border-sky-300/25 bg-sky-400/10 text-sky-200'
+      ? 'border-accent-line bg-accent-soft text-accent'
       : node.nodeType === 'hypothesis'
-        ? 'border-emerald-300/25 bg-emerald-400/10 text-emerald-200'
-        : 'border-amber-300/25 bg-amber-400/10 text-amber-200';
+        ? 'border-sage-line bg-sage-soft text-sage'
+        : 'border-ochre-line bg-ochre-soft text-ochre';
   const sub =
     node.nodeType === 'event'
       ? `${eventMap.get(node.eventId)?.timestamp ?? '--:--:--'} · ${eventMap.get(node.eventId)?.sourceLabel ?? '时间线证据'}`
@@ -320,20 +319,20 @@ function NodeRefBlock({
         ? `假设卡 · ${STATUS_META[node.status].label}`
         : '结论卡';
   return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2.5">
+    <div className="flex items-center gap-2.5 rounded-xl border border-line bg-panel px-3 py-2.5">
       <span
         className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border font-mono text-[11px] font-bold ${tone}`}
       >
         {typeCode}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-600">
+        <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted">
           {label}
         </div>
-        <div className="mt-0.5 truncate text-[12px] font-semibold text-slate-100">
+        <div className="mt-0.5 truncate text-[12px] font-semibold text-ink">
           {title}
         </div>
-        <div className="mt-0.5 truncate text-[10px] text-slate-500">{sub}</div>
+        <div className="mt-0.5 truncate text-[10px] text-muted">{sub}</div>
       </div>
     </div>
   );
@@ -391,46 +390,39 @@ export function Inspector({
           <div
             className="space-y-2 rounded-xl border p-3"
             style={{
-              borderColor: `${meta.color}38`,
-              background: `linear-gradient(180deg, ${meta.color}0d, rgba(6,12,20,0.35))`,
+              borderColor: `${meta.color}55`,
+              backgroundColor: `${meta.color}0d`,
             }}
           >
             <NodeRefBlock label="来源 · SOURCE" node={source} eventMap={eventMap} />
             <div className="flex items-center gap-2 px-2">
               <span
                 className="h-px flex-1"
-                style={{
-                  background: `linear-gradient(90deg, transparent, ${meta.color}66)`,
-                }}
+                style={{ backgroundColor: `${meta.color}33` }}
               />
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-bold"
                 style={{
                   color: meta.color,
-                  borderColor: `${meta.color}55`,
-                  backgroundColor: `${meta.color}14`,
+                  borderColor: `${meta.color}66`,
+                  backgroundColor: '#ffffff',
                 }}
               >
                 <span
                   className="h-1.5 w-1.5 rounded-full"
-                  style={{
-                    backgroundColor: meta.color,
-                    boxShadow: `0 0 7px ${meta.color}`,
-                  }}
+                  style={{ backgroundColor: meta.color }}
                 />
                 {meta.en} · {meta.label}
               </span>
               <span
                 className="h-px flex-1"
-                style={{
-                  background: `linear-gradient(90deg, ${meta.color}66, transparent)`,
-                }}
+                style={{ backgroundColor: `${meta.color}33` }}
               />
             </div>
             <NodeRefBlock label="目标 · TARGET" node={target} eventMap={eventMap} />
           </div>
         ) : (
-          <div className="rounded-xl border border-rose-300/20 bg-rose-400/[0.06] px-3 py-2.5 text-[11.5px] text-rose-200">
+          <div className="rounded-xl border border-brick-line bg-brick-soft px-3 py-2.5 text-[11.5px] text-brick">
             连线端点缺失，建议删除该连线后重新连接。
           </div>
         )}
@@ -454,9 +446,8 @@ export function Inspector({
                     active
                       ? {
                           color: relMeta.color,
-                          borderColor: `${relMeta.color}66`,
+                          borderColor: `${relMeta.color}80`,
                           backgroundColor: `${relMeta.color}14`,
-                          boxShadow: `0 0 0 1px ${relMeta.color}22`,
                         }
                       : undefined
                   }
@@ -474,8 +465,8 @@ export function Inspector({
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3 text-[11px] leading-relaxed text-slate-500">
-          <Info size={13} className="-mt-0.5 mr-1 inline text-cyan-300/70" />
+        <div className="rounded-xl border border-line bg-panel p-3 text-[11px] leading-relaxed text-muted">
+          <Info size={13} className="-mt-0.5 mr-1 inline text-accent/75" />
           关系类型会同步更新画布上的箭头颜色与虚线样式，并写入 Markdown
           复盘。按 Delete 可快速删除当前连线。
         </div>
@@ -483,7 +474,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] text-slate-500">删除后不可撤销</span>
+        <span className="text-[10px] text-muted">删除后不可撤销</span>
         <button
           type="button"
           className="btn-danger btn-sm"
@@ -505,9 +496,10 @@ export function Inspector({
       : '未归属切片';
     header = (
       <DrawerHeader
-        eyebrow="TIMELINE EVENT"
-        title="时间线事件详情"
+        eyebrow="EVENT"
+        title="时间线事件"
         icon={<FileText size={15} />}
+        showInspectorPrefix={false}
         onClose={onClose}
       />
     );
@@ -521,7 +513,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[10px] leading-snug text-slate-500">
+        <span className="text-[10px] leading-snug text-muted">
           尚未加入画布
           <br />
           加入后会作为证据节点出现
@@ -548,9 +540,10 @@ export function Inspector({
       : '未归属切片';
     header = (
       <DrawerHeader
-        eyebrow="EVIDENCE NODE"
-        title={`${NODE_TYPE_LABEL.event} · 已入画布`}
+        eyebrow="EVIDENCE"
+        title={NODE_TYPE_LABEL.event}
         icon={<FileText size={15} />}
+        showInspectorPrefix={false}
         onClose={onClose}
       />
     );
@@ -572,14 +565,14 @@ export function Inspector({
         />
       </>
     ) : (
-      <div className="rounded-xl border border-rose-300/20 bg-rose-400/[0.06] px-3 py-2.5 text-[11.5px] text-rose-200">
+      <div className="rounded-xl border border-brick-line bg-brick-soft px-3 py-2.5 text-[11.5px] text-brick">
         未找到该证据节点对应的时间线事件。
       </div>
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] leading-snug text-slate-500">
-          移出画布后，事件与笔记保留在时间线
+        <span className="whitespace-nowrap text-[10px] leading-snug text-muted">
+          移出后仍保留时间线
         </span>
         <button
           type="button"
@@ -595,10 +588,11 @@ export function Inspector({
     const statusMeta = STATUS_META[singleNode.status];
     header = (
       <DrawerHeader
-        eyebrow="HYPOTHESIS NODE"
+        eyebrow="HYPOTHESIS"
         title={NODE_TYPE_LABEL.hypothesis}
         icon={<FlaskConical size={15} />}
-        toneClass="border-white/10 bg-white/[0.05] text-emerald-300"
+        toneClass="border-line bg-panel-2 text-sage"
+        showInspectorPrefix={false}
         onClose={onClose}
       />
     );
@@ -625,7 +619,6 @@ export function Inspector({
                           color: meta.color,
                           backgroundColor: meta.bg,
                           borderColor: meta.border,
-                          boxShadow: `0 0 0 1px ${meta.border}`,
                         }
                       : undefined
                   }
@@ -637,7 +630,6 @@ export function Inspector({
                     className="h-1.5 w-1.5 rounded-full"
                     style={{
                       backgroundColor: meta.color,
-                      boxShadow: active ? `0 0 7px ${meta.color}` : 'none',
                       opacity: active ? 1 : 0.6,
                     }}
                   />
@@ -651,7 +643,7 @@ export function Inspector({
         <div>
           <label className="field-label" htmlFor="inspector-hyp-title">
             <span>假设标题</span>
-            <span className="font-mono text-[9px] normal-case tracking-normal text-slate-600">
+            <span className="font-mono text-[9px] normal-case tracking-normal text-muted">
               {statusMeta.en}
             </span>
           </label>
@@ -702,7 +694,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] leading-snug text-slate-500">
+        <span className="text-[10px] leading-snug text-muted">
           删除节点会同时移除关联连线
         </span>
         <button
@@ -721,7 +713,7 @@ export function Inspector({
         eyebrow="CONCLUSION NODE"
         title={NODE_TYPE_LABEL.conclusion}
         icon={<Gavel size={15} />}
-        toneClass="border-amber-300/25 bg-amber-400/10 text-amber-300"
+        toneClass="border-ochre-line bg-ochre-soft text-ochre"
         onClose={onClose}
       />
     );
@@ -777,7 +769,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] leading-snug text-slate-500">
+        <span className="text-[10px] leading-snug text-muted">
           删除节点会同时移除关联连线
         </span>
         <button
@@ -793,9 +785,10 @@ export function Inspector({
   } else if (selectedNodes.length > 1) {
     header = (
       <DrawerHeader
-        eyebrow="MULTI SELECT"
+        eyebrow="SELECT"
         title={`已选择 ${selectedNodes.length} 个节点`}
         icon={<Layers size={15} />}
+        showInspectorPrefix={false}
         onClose={onClose}
       />
     );
@@ -815,29 +808,29 @@ export function Inspector({
                   : '结论';
             const tone =
               node.nodeType === 'event'
-                ? 'text-sky-300'
+                ? 'text-accent'
                 : node.nodeType === 'hypothesis'
-                  ? 'text-emerald-300'
-                  : 'text-amber-300';
+                  ? 'text-sage'
+                  : 'text-ochre';
             return (
               <div
                 key={node.id}
-                className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2.5"
+                className="flex items-center gap-2.5 rounded-xl border border-line bg-panel px-3 py-2.5"
               >
                 <span
                   className={`shrink-0 font-mono text-[9.5px] font-bold uppercase tracking-wide ${tone}`}
                 >
                   {typeLabel}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-slate-200">
+                <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">
                   {title}
                 </span>
               </div>
             );
           })}
         </div>
-        <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3 text-[11px] leading-relaxed text-slate-500">
-          <Info size={13} className="-mt-0.5 mr-1 inline text-cyan-300/70" />
+        <div className="rounded-xl border border-line bg-panel p-3 text-[11px] leading-relaxed text-muted">
+          <Info size={13} className="-mt-0.5 mr-1 inline text-accent/75" />
           框选后可批量删除节点。按
           <span className="kbd mx-1">Delete</span>
           或点击下方按钮，所选节点及其关联连线会一并移除。
@@ -846,7 +839,7 @@ export function Inspector({
     );
     footer = (
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] text-slate-500">
+        <span className="text-[10px] text-muted">
           {selectedNodes.length} 个节点将同时删除
         </span>
         <button
@@ -863,7 +856,7 @@ export function Inspector({
 
   return (
     <aside
-      className="inspector-drawer absolute bottom-3 right-3 top-3 z-40 flex w-[362px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-white/[0.1]"
+      className="inspector-drawer absolute bottom-3 right-3 top-3 z-40 flex w-[362px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line"
       aria-label="详情抽屉"
     >
       {header}
@@ -871,7 +864,7 @@ export function Inspector({
         {body}
       </div>
       {footer && (
-        <footer className="border-t border-white/[0.07] bg-black/20 px-4 py-3">
+        <footer className="border-t border-line bg-panel px-4 py-3">
           {footer}
         </footer>
       )}

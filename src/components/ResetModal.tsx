@@ -36,7 +36,7 @@ export function ResetModal({
         </>
       }
     >
-      <div className="rounded-xl border border-amber-300/15 bg-amber-400/[0.055] px-3.5 py-3 text-[12px] leading-relaxed text-slate-300">
+      <div className="rounded-xl border border-ochre-line bg-ochre-soft px-3.5 py-3 text-[12px] leading-relaxed text-ink-2">
         你新增的假设卡、对节点位置的拖拽调整、连线改动与复盘笔记都会被清空，并重新写入内置
         Mock 示例。此操作不可撤销，但不会影响其他 Case。
       </div>

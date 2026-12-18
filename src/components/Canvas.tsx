@@ -761,8 +761,6 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
           backgroundPosition: `${view.x}px ${view.y}px`,
         }}
       />
-      <div className="canvas-glow pointer-events-none absolute inset-0" />
-      <div className="canvas-vignette pointer-events-none absolute inset-0" />
 
       <div
         className="world-layer absolute left-0 top-0"
@@ -803,13 +801,13 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
                 orient="auto"
                 markerUnits="userSpaceOnUse"
               >
-                <path d="M 1 1.4 L 10 6 L 1 10.6 L 3.2 6 Z" fill="#67e8f9" />
+                <path d="M 1 1.4 L 10 6 L 1 10.6 L 3.2 6 Z" fill="#a45c3f" />
               </marker>
             </defs>
             <path
               d={draftGeometry.d}
               fill="none"
-              stroke="#67e8f9"
+              stroke="#a45c3f"
               strokeWidth={2.2}
               strokeDasharray="6 5"
               strokeLinecap="round"
@@ -820,8 +818,8 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
                 cx={draftGeometry.end.x}
                 cy={draftGeometry.end.y}
                 r={5}
-                fill="#08131f"
-                stroke="#67e8f9"
+                fill="#ffffff"
+                stroke="#a45c3f"
                 strokeWidth={2}
               />
             )}
@@ -852,17 +850,17 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
       </div>
 
       <div className="pointer-events-none absolute left-4 top-3.5 z-20 max-w-[min(48%,460px)]">
-        <div className="flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.18em] text-slate-500">
-          <Layers size={12} className="text-cyan-400/75" />
+        <div className="flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.18em] text-muted">
+          <Layers size={12} className="text-accent/80" />
           Case Canvas
-          <span className="text-slate-700">/</span>
-          <span className="font-mono text-cyan-300/75">{caseDef.code}</span>
+          <span className="text-stone-300">/</span>
+          <span className="font-mono text-accent/80">{caseDef.code}</span>
         </div>
         <div className="mt-1 flex items-center gap-2">
-          <h1 className="truncate text-[16px] font-bold tracking-tight text-slate-100">
+          <h1 className="truncate text-[16px] font-bold tracking-tight text-ink">
             {caseDef.title}
           </h1>
-          <span className="hidden shrink-0 rounded-full border border-emerald-300/20 bg-emerald-400/[0.07] px-2 py-0.5 text-[9.5px] font-semibold text-emerald-200/85 xl:inline-flex">
+          <span className="hidden shrink-0 rounded-full border border-sage-line bg-sage-soft px-2 py-0.5 text-[9.5px] font-semibold text-sage xl:inline-flex">
             本地 Mock
           </span>
         </div>
@@ -883,7 +881,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
           <Scan size={14} />
           <span>框选</span>
         </button>
-        <div className="mx-1 h-4 w-px bg-white/10" />
+        <div className="mx-1 h-4 w-px bg-line" />
         <button
           type="button"
           className="tool-btn"
@@ -910,7 +908,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
         >
           <Plus size={14} />
         </button>
-        <div className="mx-1 h-4 w-px bg-white/10" />
+        <div className="mx-1 h-4 w-px bg-line" />
         <button
           type="button"
           className="tool-btn"
@@ -922,37 +920,37 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
         </button>
       </div>
 
-      <div className="canvas-hints pointer-events-none absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-24px)] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl px-3 py-2 text-[10px] text-slate-400 md:flex">
+      <div className="canvas-hints pointer-events-none absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-24px)] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl px-3 py-2 text-[10px] text-ink-2 md:flex">
         <span className="flex items-center gap-1">
           <span className="kbd">Space</span>
-          <span className="text-slate-600">/</span>
+          <span className="text-muted">/</span>
           <span className="kbd">中键</span>
           平移
         </span>
-        <span className="text-slate-700">·</span>
+        <span className="text-stone-300">·</span>
         <span>滚轮缩放</span>
-        <span className="text-slate-700">·</span>
+        <span className="text-stone-300">·</span>
         <span>拖拽锚点连线</span>
-        <span className="text-slate-700">·</span>
+        <span className="text-stone-300">·</span>
         <span>
           <span className="kbd">Shift</span> 框选
         </span>
-        <span className="text-slate-700">·</span>
+        <span className="text-stone-300">·</span>
         <span>
           <span className="kbd">Del</span> 删除
         </span>
-        <span className="ml-0.5 rounded-md border border-white/[0.08] bg-white/[0.035] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-400">
+        <span className="ml-0.5 rounded-md border border-line bg-panel px-1.5 py-0.5 font-mono text-[9.5px] text-ink-2">
           {workspace.nodes.length}N · {workspace.edges.length}E
         </span>
       </div>
 
       {workspace.nodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-          <div className="max-w-[320px] rounded-2xl border border-dashed border-white/[0.14] bg-[#0a131f]/80 px-6 py-5 text-center">
-            <div className="text-[13px] font-bold text-slate-200">
+          <div className="max-w-[320px] rounded-2xl border border-dashed border-line-strong bg-paper/95 px-6 py-5 text-center">
+            <div className="text-[13px] font-bold text-ink">
               画布暂时为空
             </div>
-            <div className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
+            <div className="mt-1 text-[11.5px] leading-relaxed text-muted">
               从左侧拖入时间线事件，或点击顶部「新建假设卡」重新开始推理。
             </div>
           </div>
@@ -973,8 +971,8 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas(
 
       {dragOver && !disabled && (
         <div className="drop-overlay pointer-events-none absolute inset-2.5 z-50 flex items-center justify-center rounded-2xl">
-          <div className="flex items-center gap-3 rounded-2xl border border-cyan-300/30 bg-[#07131f]/95 px-5 py-3 text-[13px] font-bold text-cyan-100 shadow-2xl">
-            <span className="grid h-8 w-8 place-items-center rounded-xl border border-cyan-300/25 bg-cyan-400/15 text-cyan-200">
+          <div className="flex items-center gap-3 rounded-2xl border border-accent-line bg-paper px-5 py-3 text-[13px] font-bold text-ink">
+            <span className="grid h-8 w-8 place-items-center rounded-xl border border-accent-line bg-accent-soft text-accent">
               <Plus size={17} strokeWidth={2.4} />
             </span>
             松开鼠标，将事件加入画布作为证据节点

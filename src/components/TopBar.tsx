@@ -23,19 +23,18 @@ interface TopBarProps {
 
 function BrandLogo() {
   return (
-    <div className="brand-mark grid h-9 w-9 shrink-0 place-items-center rounded-[11px] border border-cyan-300/20 bg-[#0b1a29]">
+    <div className="brand-mark grid h-9 w-9 shrink-0 place-items-center rounded-[11px] border border-accent-line bg-accent-soft">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="10.5" cy="10.5" r="6.2" stroke="#67e8f9" strokeWidth="1.8" />
+        <circle cx="10.5" cy="10.5" r="6.2" stroke="#a45c3f" strokeWidth="1.8" />
         <path
           d="M6.9 8.2h7.2M6 10.5h9M6.9 12.8h7.2"
-          stroke="#7dd3fc"
+          stroke="#c48d75"
           strokeWidth="1.15"
           strokeLinecap="round"
-          opacity="0.9"
         />
         <path
           d="M15.3 15.3L20 20"
-          stroke="#5eead4"
+          stroke="#57534e"
           strokeWidth="2.2"
           strokeLinecap="round"
         />
@@ -77,21 +76,21 @@ export function TopBar({
   }, [menuOpen]);
 
   return (
-    <header className="app-topbar relative z-40 flex h-[60px] shrink-0 items-center gap-3 border-b border-white/[0.07] px-3.5">
+    <header className="app-topbar relative z-40 flex h-[60px] shrink-0 items-center gap-3 border-b border-line px-3.5">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <div className="flex shrink-0 items-center gap-2.5">
           <BrandLogo />
           <div className="leading-none">
-            <div className="text-[15px] font-bold tracking-tight text-slate-50">
+            <div className="text-[15px] font-bold tracking-tight text-ink">
               ChronoLens
             </div>
-            <div className="topbar-brand-sub mt-1 hidden text-[9px] font-bold uppercase tracking-[0.2em] text-cyan-300/65 min-[1180px]:block">
-              时光切面 · Forensics Board
+            <div className="topbar-brand-sub mt-1 hidden text-[9px] font-bold tracking-[0.22em] text-accent/75 min-[1180px]:block">
+              时光切面
             </div>
           </div>
         </div>
 
-        <div className="hidden h-6 w-px shrink-0 bg-white/[0.08] md:block" />
+        <div className="hidden h-6 w-px shrink-0 bg-line md:block" />
 
         <div ref={menuRef} className="relative min-w-0 flex-1">
           <button
@@ -101,25 +100,25 @@ export function TopBar({
             onClick={() => setMenuOpen((prev) => !prev)}
             className={`group flex h-10 w-full max-w-[340px] min-w-0 items-center gap-2 rounded-xl border px-2.5 text-left transition-colors ${
               menuOpen
-                ? 'border-cyan-300/40 bg-cyan-400/[0.07]'
-                : 'border-white/[0.08] bg-white/[0.035] hover:border-white/[0.16] hover:bg-white/[0.055]'
+                ? 'border-accent-line bg-accent-soft'
+                : 'border-line bg-panel hover:border-line-strong hover:bg-panel-2'
             }`}
           >
-            <FolderOpen size={15} className="shrink-0 text-cyan-300/85" />
-            <span className="font-mono text-[10.5px] font-bold tracking-wide text-cyan-200/90">
+            <FolderOpen size={15} className="shrink-0 text-accent" />
+            <span className="font-mono text-[10.5px] font-bold tracking-wide text-accent">
               {activeCase.code}
             </span>
-            <span className="hidden h-3.5 w-px shrink-0 bg-white/10 sm:block" />
-            <span className="hidden min-w-0 flex-1 truncate text-[12.5px] font-semibold text-slate-100 sm:block">
+            <span className="hidden h-3.5 w-px shrink-0 bg-line sm:block" />
+            <span className="hidden min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink sm:block">
               {activeCase.title}
             </span>
-            <span className="hidden min-w-0 flex-1 truncate text-[12px] font-semibold text-slate-100 max-sm:block">
+            <span className="hidden min-w-0 flex-1 truncate text-[12px] font-semibold text-ink max-sm:block">
               Case
             </span>
             <ChevronDown
               size={14}
-              className={`shrink-0 text-slate-500 transition-transform ${
-                menuOpen ? 'rotate-180 text-cyan-300' : ''
+              className={`shrink-0 text-muted transition-transform ${
+                menuOpen ? 'rotate-180 text-accent' : ''
               }`}
             />
           </button>
@@ -128,13 +127,13 @@ export function TopBar({
             <div
               role="listbox"
               aria-label="切换 Case"
-              className="case-menu absolute left-0 top-[calc(100%+8px)] z-50 w-[370px] max-w-[calc(100vw-28px)] overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0d1624]"
+              className="case-menu absolute left-0 top-[calc(100%+8px)] z-50 w-[370px] max-w-[calc(100vw-28px)] overflow-hidden rounded-2xl border border-line-strong bg-paper"
             >
-              <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5">
-                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+              <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
+                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">
                   切换当前 Case
                 </span>
-                <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-400">
+                <span className="rounded-md border border-line bg-panel px-1.5 py-0.5 font-mono text-[9.5px] text-ink-2">
                   MOCK DATA
                 </span>
               </div>
@@ -154,40 +153,40 @@ export function TopBar({
                       }}
                       className={`flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                         isActive
-                          ? 'border-cyan-300/25 bg-cyan-400/[0.075]'
-                          : 'border-transparent hover:bg-white/[0.045]'
+                          ? 'border-accent-line bg-accent-soft'
+                          : 'border-transparent hover:bg-panel-2'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold text-cyan-300/85">
+                          <span className="font-mono text-[10px] font-bold text-accent">
                             {caseItem.code}
                           </span>
                           {isActive && (
-                            <span className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-1.5 py-px text-[9px] font-bold text-cyan-200">
+                            <span className="rounded-full border border-accent-line bg-accent-soft px-1.5 py-px text-[9px] font-bold text-accent">
                               当前
                             </span>
                           )}
                         </div>
-                        <div className="mt-1 truncate text-[12.5px] font-semibold text-slate-100">
+                        <div className="mt-1 truncate text-[12.5px] font-semibold text-ink">
                           {caseItem.title}
                         </div>
-                        <div className="mt-0.5 truncate text-[10.5px] text-slate-500">
+                        <div className="mt-0.5 truncate text-[10.5px] text-muted">
                           {caseItem.subtitle}
                         </div>
-                        <div className="mt-1.5 flex items-center gap-2 font-mono text-[9.5px] text-slate-500">
+                        <div className="mt-1.5 flex items-center gap-2 font-mono text-[9.5px] text-muted">
                           <span>{ws?.nodes.length ?? 0} 节点</span>
-                          <span className="text-slate-700">/</span>
+                          <span className="text-stone-300">/</span>
                           <span>{ws?.edges.length ?? 0} 连线</span>
-                          <span className="text-slate-700">/</span>
+                          <span className="text-stone-300">/</span>
                           <span>{caseItem.events.length} 时间事件</span>
                         </div>
                       </div>
                       <span
                         className={`mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${
                           isActive
-                            ? 'border-cyan-300/60 bg-cyan-300 text-[#04131d]'
-                            : 'border-white/10 text-transparent'
+                            ? 'border-accent bg-accent text-white'
+                            : 'border-line text-transparent'
                         }`}
                       >
                         <Check size={12} strokeWidth={3} />
@@ -196,7 +195,7 @@ export function TopBar({
                   );
                 })}
               </div>
-              <div className="border-t border-white/[0.07] bg-black/15 px-3.5 py-2 text-[10px] text-slate-500">
+              <div className="border-t border-line bg-panel px-3.5 py-2 text-[10px] text-muted">
                 本地 mock 工作区 · 画布、连线与笔记自动保存在浏览器
               </div>
             </div>
@@ -213,18 +212,18 @@ export function TopBar({
           title="仅 UI 状态，不触发真实监听或录制"
           className={`rec-toggle flex h-9 items-center gap-2 rounded-xl border px-2.5 ${
             recording
-              ? 'border-rose-400/25 bg-rose-400/[0.075] hover:bg-rose-400/[0.11]'
-              : 'border-white/[0.09] bg-white/[0.035] hover:bg-white/[0.06]'
+              ? 'border-rec-line bg-rec-soft hover:bg-[#f7e8e2]'
+              : 'border-line bg-panel hover:bg-panel-2'
           }`}
         >
           {recording ? (
             <span className="rec-dot" />
           ) : (
-            <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-slate-500" />
+            <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-stone-400" />
           )}
           <span
             className={`text-[11px] font-semibold ${
-              recording ? 'text-rose-100' : 'text-slate-300'
+              recording ? 'text-rec' : 'text-ink-2'
             }`}
           >
             {recording ? 'Mock Recording' : 'Paused'}
@@ -232,21 +231,21 @@ export function TopBar({
           <span
             className={`relative h-[16px] w-[28px] shrink-0 rounded-full border transition-colors ${
               recording
-                ? 'border-rose-300/40 bg-rose-400/25'
-                : 'border-white/15 bg-slate-700/60'
+                ? 'border-rec-line bg-rec-soft'
+                : 'border-line-strong bg-panel-2'
             }`}
           >
             <span
               className={`absolute top-[2px] h-[10px] w-[10px] rounded-full transition-all ${
                 recording
-                  ? 'left-[14px] bg-rose-200 shadow-[0_0_8px_rgba(251,113,133,.8)]'
-                  : 'left-[2px] bg-slate-400'
+                  ? 'left-[14px] bg-rec'
+                  : 'left-[2px] bg-stone-400'
               }`}
             />
           </span>
         </button>
 
-        <div className="mx-0.5 hidden h-5 w-px bg-white/[0.08] sm:block" />
+        <div className="mx-0.5 hidden h-5 w-px bg-line sm:block" />
 
         <button
           type="button"

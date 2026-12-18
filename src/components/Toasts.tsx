@@ -12,9 +12,9 @@ const TONE_STYLE: Record<
   ToastTone,
   { icon: typeof CircleCheck; color: string }
 > = {
-  success: { icon: CircleCheck, color: '#5eead4' },
-  info: { icon: Info, color: '#7dd3fc' },
-  warning: { icon: CircleAlert, color: '#fbbf24' },
+  success: { icon: CircleCheck, color: '#4c785d' },
+  info: { icon: Info, color: '#6b6257' },
+  warning: { icon: CircleAlert, color: '#8f632f' },
 };
 
 export function Toasts({ toasts }: { toasts: ToastItem[] }) {

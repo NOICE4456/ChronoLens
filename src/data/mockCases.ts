@@ -63,7 +63,7 @@ const CASE_ORDER_API: CaseDefinition = {
       offsetMinute: 2.13,
       timestamp: '09:12:08',
       sourceType: 'metric',
-      sourceLabel: 'Grafana 告警',
+      sourceLabel: '监控告警',
       title: 'order-api P99 延迟突破 8s',
       summary: '连续 5 分钟 P99 > 8s，错误率仅 0.4%，排除大面积不可用。',
       rawLog:

@@ -626,7 +626,7 @@ export default function App() {
   });
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#070c14] text-slate-200">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-paper text-ink">
       <TopBar
         cases={CASES}
         activeCase={caseDef}

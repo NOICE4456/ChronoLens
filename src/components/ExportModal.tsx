@@ -58,7 +58,7 @@ export function ExportModal({
       maxWidthClass="max-w-3xl"
       footer={
         <>
-          <span className="mr-auto hidden font-mono text-[10px] text-slate-600 sm:inline">
+          <span className="mr-auto hidden font-mono text-[10px] text-muted sm:inline">
             {lineCount} lines · {markdown.length} chars
           </span>
           <button

@@ -46,18 +46,18 @@ export function Modal({
         aria-label={title}
         className={`modal-panel ${maxWidthClass}`}
       >
-        <header className="flex items-start gap-3 border-b border-white/[0.07] px-5 py-4">
+        <header className="flex items-start gap-3 border-b border-line px-5 py-4">
           {icon && (
-            <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-300">
+            <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-accent-line bg-accent-soft text-accent">
               {icon}
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-bold tracking-tight text-slate-50">
+            <h2 className="text-[15px] font-bold tracking-tight text-ink">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-400">
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-2">
                 {subtitle}
               </p>
             )}
@@ -73,7 +73,7 @@ export function Modal({
         </header>
         <div className="px-5 py-4">{children}</div>
         {footer && (
-          <footer className="flex items-center justify-end gap-2 border-t border-white/[0.07] bg-black/15 px-5 py-3.5">
+          <footer className="flex items-center justify-end gap-2 border-t border-line bg-panel px-5 py-3.5">
             {footer}
           </footer>
         )}

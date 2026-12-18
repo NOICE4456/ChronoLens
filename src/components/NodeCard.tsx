@@ -95,8 +95,8 @@ export function NodeCard({
       }}
     >
       {seedHighlight && (
-        <div className="pointer-events-none absolute -top-[22px] left-1 flex items-center gap-1 rounded-md border border-cyan-300/25 bg-[#081722]/95 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-cyan-200 shadow-[0_4px_12px_rgba(0,0,0,0.5)]">
-          <span className="h-1 w-1 rounded-full bg-cyan-300 shadow-[0_0_6px_#67e8f9]" />
+        <div className="pointer-events-none absolute -top-[22px] left-1 flex items-center gap-1 rounded-md border border-accent-line bg-paper px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-accent">
+          <span className="h-1 w-1 rounded-full bg-accent" />
           切片联动
         </div>
       )}
@@ -106,39 +106,35 @@ export function NodeCard({
           <>
             <div className="flex items-center gap-2">
               <SourceIcon type={event.sourceType} size={12} compact />
-              <div className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-slate-300">
-                <span style={{ color: SOURCE_META[event.sourceType].color }}>
-                  {SOURCE_META[event.sourceType].label}
-                </span>
-                <span className="text-slate-500"> · </span>
+              <div
+                className="min-w-0 flex-1 truncate text-[10.5px] font-semibold"
+                style={{ color: SOURCE_META[event.sourceType].color }}
+              >
                 {event.sourceLabel}
               </div>
-              <span className="shrink-0 font-mono text-[10px] font-semibold text-slate-400">
+              <span className="shrink-0 font-mono text-[10px] font-semibold text-ink-2">
                 {event.timestamp}
               </span>
             </div>
-            <div className="mt-2 line-clamp-2 text-[13.5px] font-bold leading-[1.42] tracking-tight text-slate-50">
+            <div className="mt-2 line-clamp-2 text-[13.5px] font-bold leading-[1.42] tracking-tight text-ink">
               {event.title}
             </div>
-            <div className="mt-1 line-clamp-2 text-[11.5px] leading-[1.5] text-slate-400">
+            <div className="mt-1 line-clamp-2 text-[11.5px] leading-[1.5] text-ink-2">
               {event.summary}
             </div>
-            <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-              <span className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-slate-600">
-                EVIDENCE · {event.id}
-              </span>
-              {node.note.trim() && (
+            {node.note.trim() && (
+              <div className="mt-auto flex items-center justify-end gap-2 pt-1">
                 <span className="note-flag shrink-0">
                   <StickyNote size={10} />
                   笔记
                 </span>
-              )}
-            </div>
+              </div>
+            )}
           </>
         )}
 
         {node.nodeType === 'event' && !event && (
-          <div className="flex h-full flex-col items-center justify-center text-center text-[12px] text-slate-500">
+          <div className="flex h-full flex-col items-center justify-center text-center text-[12px] text-muted">
             事件数据缺失
             <span className="mt-1 font-mono text-[10px]">{node.eventId}</span>
           </div>
@@ -166,20 +162,19 @@ export function NodeCard({
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
                     backgroundColor: statusMeta.color,
-                    boxShadow: `0 0 6px ${statusMeta.color}`,
                   }}
                 />
                 {statusMeta.label}
               </span>
             </div>
-            <div className="mt-2 line-clamp-2 text-[13.5px] font-bold leading-[1.42] tracking-tight text-slate-50">
+            <div className="mt-2 line-clamp-2 text-[13.5px] font-bold leading-[1.42] tracking-tight text-ink">
               {node.title.trim() || '未命名假设'}
             </div>
-            <div className="mt-1 line-clamp-2 text-[11.5px] leading-[1.5] text-slate-400">
+            <div className="mt-1 line-clamp-2 text-[11.5px] leading-[1.5] text-ink-2">
               {node.summary.trim() || '在右侧补充假设描述与验证依据。'}
             </div>
             <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-              <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-600">
+              <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
                 假设卡
               </span>
               {node.note.trim() && (
@@ -195,22 +190,22 @@ export function NodeCard({
         {node.nodeType === 'conclusion' && (
           <>
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-amber-300">
+              <span className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-ochre">
                 <Gavel size={11} />
                 CONCLUSION
               </span>
-              <span className="rounded-full border border-amber-300/30 bg-amber-400/10 px-2 py-0.5 text-[9.5px] font-bold text-amber-200">
+              <span className="rounded-full border border-ochre-line bg-ochre-soft px-2 py-0.5 text-[9.5px] font-bold text-ochre">
                 结论卡
               </span>
             </div>
-            <div className="mt-2 line-clamp-2 text-[14px] font-bold leading-[1.42] tracking-tight text-amber-50">
+            <div className="mt-2 line-clamp-2 text-[14px] font-bold leading-[1.42] tracking-tight text-ink">
               {node.title.trim() || '未命名结论'}
             </div>
-            <div className="mt-1 line-clamp-2 text-[11.5px] leading-[1.5] text-slate-400">
+            <div className="mt-1 line-clamp-2 text-[11.5px] leading-[1.5] text-ink-2">
               {node.summary.trim() || '在右侧补充结论摘要与复盘动作。'}
             </div>
             <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-              <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-600">
+              <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
                 结论卡
               </span>
               {node.note.trim() && (

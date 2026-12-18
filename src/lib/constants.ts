@@ -32,23 +32,23 @@ export const STATUS_META: Record<
   pending: {
     label: '待验证',
     en: 'pending',
-    color: '#fbbf24',
-    bg: 'rgba(251, 191, 36, 0.13)',
-    border: 'rgba(251, 191, 36, 0.38)',
+    color: '#8a6325',
+    bg: '#f7f0e4',
+    border: '#e5d2b2',
   },
   supported: {
     label: '已支持',
     en: 'supported',
-    color: '#34d399',
-    bg: 'rgba(52, 211, 153, 0.13)',
-    border: 'rgba(52, 211, 153, 0.4)',
+    color: '#3f6e54',
+    bg: '#edf4ef',
+    border: '#c8dccf',
   },
   refuted: {
     label: '已反驳',
     en: 'refuted',
-    color: '#fb7185',
-    bg: 'rgba(251, 113, 133, 0.13)',
-    border: 'rgba(251, 113, 133, 0.4)',
+    color: '#a04c4c',
+    bg: '#f9eded',
+    border: '#e8c9c9',
   },
 };
 
@@ -56,15 +56,15 @@ export const RELATION_META: Record<
   RelationType,
   { label: string; en: string; color: string; dash?: string }
 > = {
-  supports: { label: '支持', en: 'supports', color: '#34d399' },
+  supports: { label: '支持', en: 'supports', color: '#4c785d' },
   contradicts: {
     label: '反驳',
     en: 'contradicts',
-    color: '#fb7185',
-    dash: '7 5',
+    color: '#a65050',
+    dash: '6 4',
   },
-  causes: { label: '导致', en: 'causes', color: '#fbbf24' },
-  next: { label: '下一步', en: 'next', color: '#7dd3fc', dash: '2 5' },
+  causes: { label: '导致', en: 'causes', color: '#99642a' },
+  next: { label: '下一步', en: 'next', color: '#766e62', dash: '2 4' },
 };
 
 export const RELATION_TYPES: RelationType[] = [
@@ -78,20 +78,20 @@ export const SOURCE_META: Record<
   EventSourceType,
   { label: string; color: string; bg: string }
 > = {
-  window: { label: '窗口', color: '#a5b4fc', bg: 'rgba(129, 140, 248, 0.14)' },
+  window: { label: '窗口', color: '#6b6257', bg: '#f1efe9' },
   clipboard: {
     label: '剪贴板',
-    color: '#f0abfc',
-    bg: 'rgba(232, 121, 249, 0.14)',
+    color: '#855a75',
+    bg: '#f5eef3',
   },
-  file: { label: '文件改动', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.14)' },
+  file: { label: '文件改动', color: '#946424', bg: '#f8f1e5' },
   screenshot: {
     label: '截图',
-    color: '#67e8f9',
-    bg: 'rgba(34, 211, 238, 0.14)',
+    color: '#4f766d',
+    bg: '#edf3f1',
   },
-  log: { label: '日志', color: '#7dd3fc', bg: 'rgba(56, 189, 248, 0.14)' },
-  metric: { label: '指标', color: '#fb923c', bg: 'rgba(251, 146, 60, 0.14)' },
+  log: { label: '日志', color: '#5f6460', bg: '#eff0ee' },
+  metric: { label: '指标', color: '#a1583b', bg: '#f8eee9' },
 };
 
 export function defaultRelationForTarget(nodeType: NodeType): RelationType {

@@ -109,22 +109,12 @@ export function EdgeLayer({
           const dimmed = linkActive && !isLinked && !isSelected;
           return (
             <g key={edge.id}>
-              {isSelected && (
-                <path
-                  d={d}
-                  fill="none"
-                  stroke={color}
-                  strokeWidth={9}
-                  strokeOpacity={0.2}
-                  strokeLinecap="round"
-                />
-              )}
               <path
                 d={d}
                 fill="none"
                 stroke={color}
-                strokeWidth={isSelected ? 2.5 : 2.1}
-                strokeOpacity={dimmed ? 0.4 : isSelected ? 1 : 0.94}
+                strokeWidth={isSelected ? 2.8 : 2.1}
+                strokeOpacity={dimmed ? 0.52 : isSelected ? 1 : 0.92}
                 strokeLinecap="round"
                 strokeDasharray={meta.dash}
                 markerEnd={`url(#arrow-${edge.relation})`}
