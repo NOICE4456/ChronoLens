@@ -74,6 +74,18 @@ function dbQuery(sql, params = []) {
   }
 }
 
+function dbExec(sql, params = []) {
+  const db = new DatabaseSync(path.join(dataDir, 'chronolens.db'));
+  try {
+    db.exec('PRAGMA busy_timeout = 3000');
+    return db.prepare(sql).run(...params);
+  } finally {
+    db.close();
+  }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 await step('desktop-bootstrap-from-sqlite', async () => {
   const launched = await launch();
   app = launched.instance;
@@ -264,6 +276,288 @@ await step('search-result-click-locates-node', async () => {
   console.log('  same-case conclusion + cross-case hypothesis located');
 });
 
+await step('collector-status-tray-and-panel-ui', async () => {
+  const page = await app.firstWindow();
+  const status = await page.evaluate(() => window.chronolens.getCollectorStatus());
+  assert.equal(status.paused, false);
+  assert.equal(status.whitelistDirs.length, 0);
+  assert.ok(status.blacklistProcesses.includes('keepass'));
+  assert.ok(status.blacklistProcesses.includes('1password'));
+  assert.equal(status.shortcut, 'CommandOrControl+Shift+B');
+  assert.equal(status.shortcutRegistered, true, 'bookmark global shortcut should register');
+
+  await page.locator('button[aria-label="打开本地数据与搜索"]').click();
+  await page.waitForSelector('[data-testid="collector-panel"]');
+  await page.waitForTimeout(500);
+  const panelText = (await page.locator('[data-testid="collector-panel"]').innerText()).replace(
+    /\s+/g,
+    ' ',
+  );
+  assert.ok(panelText.includes('采集管线与隐私网关'));
+  assert.ok(panelText.includes('正在采集'));
+  assert.ok(panelText.includes('白名单目录'));
+  assert.ok(panelText.includes('物理删除最近 1 小时'));
+
+  // 面板按钮暂停 30 分钟 → 状态立即变化 → 恢复
+  await page.locator('[data-testid="collector-pause-30"]').click();
+  await page.waitForSelector('[data-testid="collector-resume"]', { timeout: 4000 });
+  const pausedStatus = await page.evaluate(() => window.chronolens.getCollectorStatus());
+  assert.equal(pausedStatus.paused, true);
+  assert.ok(pausedStatus.pausedUntil, 'pausedUntil should be set');
+  await page.locator('[data-testid="collector-resume"]').click();
+  await page.waitForSelector('[data-testid="collector-pause-30"]', { timeout: 4000 });
+  assert.equal(
+    (await page.evaluate(() => window.chronolens.getCollectorStatus())).paused,
+    false,
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('.modal-panel').count(), 0);
+
+  const logs = fs.readFileSync(path.join(dataDir, 'logs', 'main.log'), 'utf8');
+  assert.ok(logs.includes('System tray created'));
+  assert.ok(logs.includes('Collector started'));
+  console.log('  tray created · shortcut registered · panel pause/resume verified');
+});
+
+await step('clipboard-debounce-redaction-pause', async () => {
+  const page = await app.firstWindow();
+  const clipboardCount = () =>
+    Number(dbQuery("SELECT COUNT(*) AS c FROM captures WHERE kind = 'clipboard'")[0].c);
+
+  await page.waitForTimeout(400);
+  const baseClip = clipboardCount();
+
+  // 1) 连续快速复制 5 次：尾沿防抖只保留最终内容
+  const marker = `CLIP_MARKER_${Date.now()}`;
+  const burst = [
+    'draft-one',
+    'draft-two',
+    'draft-three',
+    'draft-four',
+    `Authorization: Bearer abcdefghijklmnop123456 password=hunter2secret sk-1234567890abcdefghij token=finaltoken ${marker}`,
+  ];
+  for (const text of burst) {
+    await app.evaluate(
+      async ({ clipboard }, payload) => {
+        await clipboard.writeText(payload);
+      },
+      text,
+    );
+    await sleep(50);
+  }
+  await sleep(3600);
+  assert.equal(clipboardCount(), baseClip + 1, 'rapid clipboard changes should coalesce');
+  const latest = dbQuery(
+    "SELECT id, title, detail, redactions FROM captures WHERE kind = 'clipboard' ORDER BY rowid DESC LIMIT 1",
+  )[0];
+  assert.ok(String(latest.detail).includes(marker));
+  for (const secret of [
+    'abcdefghijklmnop123456',
+    'hunter2secret',
+    '1234567890abcdefghij',
+    'finaltoken',
+  ]) {
+    assert.ok(!String(latest.detail).includes(secret), `secret leaked: ${secret}`);
+  }
+  assert.ok(String(latest.detail).includes('[已脱敏]'));
+  assert.ok(Number(latest.redactions) >= 3);
+  const afterClip = clipboardCount();
+
+  // 2) 超长内容（>20000 字）直接忽略
+  await app.evaluate(async ({ clipboard }) => {
+    await clipboard.writeText('L'.repeat(25000));
+  });
+  await sleep(2400);
+  assert.equal(clipboardCount(), afterClip, 'oversized clipboard should be ignored');
+
+  // 3) 较长内容（5000 字）截断入库
+  const truncTag = `TRUNC_${Date.now()}`;
+  await app.evaluate(
+    async ({ clipboard }, tag) => {
+      await clipboard.writeText(tag + 'x'.repeat(5000));
+    },
+    truncTag,
+  );
+  await sleep(3400);
+  const truncRow = dbQuery(
+    "SELECT title, detail FROM captures WHERE kind = 'clipboard' ORDER BY rowid DESC LIMIT 1",
+  )[0];
+  assert.ok(String(truncRow.title).includes('已截断'), `title: ${truncRow.title}`);
+  assert.ok(String(truncRow.detail).length <= 4001);
+  const afterTrunc = clipboardCount();
+
+  // 4) 暂停后采集立即停止，暂停期间复制不落库
+  const paused = await page.evaluate(() => window.chronolens.pauseCollector(30));
+  assert.equal(paused.paused, true);
+  assert.equal(clipboardCount(), afterTrunc, 'no write should happen after pause returns');
+  const totalAtPause = Number(dbQuery('SELECT COUNT(*) AS c FROM captures')[0].c);
+  await app.evaluate(async ({ clipboard }) => {
+    await clipboard.writeText(`PAUSED_SHOULD_NOT_SAVE ${Date.now()} secret=pausedsecret`);
+  });
+  await sleep(2600);
+  assert.equal(
+    Number(dbQuery('SELECT COUNT(*) AS c FROM captures')[0].c),
+    totalAtPause,
+    'paused collector must not capture clipboard or window events',
+  );
+  assert.equal(
+    dbQuery("SELECT COUNT(*) AS c FROM captures WHERE detail LIKE '%PAUSED_SHOULD_NOT_SAVE%'")[0].c,
+    0,
+  );
+
+  // 5) 恢复后继续采集
+  const resumed = await page.evaluate(() => window.chronolens.resumeCollector());
+  assert.equal(resumed.paused, false);
+  const resumedMarker = `RESUMED_MARKER_${Date.now()}`;
+  await app.evaluate(
+    async ({ clipboard }, text) => {
+      await clipboard.writeText(text);
+    },
+    resumedMarker,
+  );
+  await sleep(3400);
+  assert.ok(
+    dbQuery('SELECT detail FROM captures WHERE detail LIKE ?', [`%${resumedMarker}%`]).length === 1,
+    'capture should resume after resumeCollector',
+  );
+  console.log(
+    `  coalesced + redacted(${latest.redactions}) · oversized ignored · truncated · paused count stable · resumed`,
+  );
+});
+
+await step('whitelist-file-watcher-and-sensitive-filter', async () => {
+  const page = await app.firstWindow();
+  const watchDir = path.join(root, '.chronolens-data', `watch-e2e-${runId}`);
+  fs.mkdirSync(path.join(watchDir, 'notes'), { recursive: true });
+
+  const added = await page.evaluate(
+    (dir) => window.chronolens.addWhitelistDir(dir),
+    watchDir,
+  );
+  assert.equal(added.whitelistDirs.length, 1);
+  assert.equal(
+    path.resolve(added.whitelistDirs[0]).toLowerCase(),
+    path.resolve(watchDir).toLowerCase(),
+  );
+  await sleep(300);
+
+  // 同一文件快速写入 3 次 → 防抖合并为 1 条
+  const hello = path.join(watchDir, 'notes', 'hello.txt');
+  fs.writeFileSync(hello, 'v1');
+  await sleep(120);
+  fs.writeFileSync(hello, 'v2');
+  await sleep(120);
+  fs.writeFileSync(hello, 'v3');
+  for (const name of ['a.txt', 'b.txt', 'c.txt']) {
+    fs.writeFileSync(path.join(watchDir, 'notes', name), name);
+  }
+  // 敏感文件 + 忽略目录 + 敏感文件名（应被网关 / 监听忽略）
+  fs.writeFileSync(path.join(watchDir, '.env'), 'API_TOKEN=should_not_be_captured');
+  fs.writeFileSync(path.join(watchDir, 'notes', 'secrets.json'), '{"password":"should_not_be_captured"}');
+  fs.mkdirSync(path.join(watchDir, 'node_modules', 'pkg'), { recursive: true });
+  fs.writeFileSync(path.join(watchDir, 'node_modules', 'pkg', 'index.js'), 'ignored');
+  await sleep(3600);
+
+  const fileRows = dbQuery(
+    "SELECT title, detail, meta_json FROM captures WHERE kind = 'file' ORDER BY rowid",
+  );
+  const normTitle = (value) => String(value).replace(/\\/g, '/');
+  assert.equal(
+    fileRows.filter((row) => normTitle(row.title).endsWith('/hello.txt')).length,
+    1,
+    'rapid edits on same file should debounce into one capture',
+  );
+  for (const name of ['a.txt', 'b.txt', 'c.txt']) {
+    assert.ok(
+      fileRows.some((row) => normTitle(row.title).endsWith(`/${name}`)),
+      `${name} should be captured`,
+    );
+  }
+  const dump = JSON.stringify(fileRows);
+  assert.ok(!dump.includes('.env'), '.env must be blocked');
+  assert.ok(!dump.includes('secrets.json'), 'secrets.json must be blocked');
+  assert.ok(!dump.includes('node_modules'), 'node_modules must be ignored');
+  assert.ok(!dump.includes('should_not_be_captured'), 'file contents must never be read/stored');
+  // 只采集文件元数据（路径 / 动作 / 大小），不读取内容
+  assert.ok(fileRows.every((row) => !JSON.stringify(row).includes('API_TOKEN')));
+
+  // 移除白名单目录
+  const removed = await page.evaluate(
+    (dir) => window.chronolens.removeWhitelistDir(dir),
+    watchDir,
+  );
+  assert.equal(removed.whitelistDirs.length, 0);
+
+  // 拒绝把应用数据目录加入白名单
+  const rejected = await page.evaluate(
+    (dir) => window.chronolens.addWhitelistDir(dir),
+    dataDir,
+  );
+  assert.equal(rejected.whitelistDirs.length, 0);
+  console.log(
+    `  files captured=${fileRows.length} · hello debounced=1 · sensitive & ignored filtered · dataDir rejected`,
+  );
+});
+
+await step('bookmark-and-physical-delete-last-hour', async () => {
+  const page = await app.firstWindow();
+  await page.waitForTimeout(300);
+
+  const bookmark = await page.evaluate(() => window.chronolens.addBookmark());
+  assert.equal(bookmark.ok, true, `bookmark failed: ${bookmark.reason}`);
+  const bmRow = dbQuery(
+    "SELECT id, title, detail FROM captures WHERE kind = 'bookmark' ORDER BY rowid DESC LIMIT 1",
+  )[0];
+  assert.ok(bmRow && String(bmRow.title).includes('书签'));
+
+  // 写入唯一标记，确认已被采集
+  const marker = `delete-hour-marker-${runId}`;
+  await app.evaluate(
+    async ({ clipboard }, text) => {
+      await clipboard.writeText(text);
+    },
+    marker,
+  );
+  await sleep(3400);
+  assert.ok(
+    dbQuery('SELECT detail FROM captures WHERE kind = ? AND detail LIKE ?', [
+      'clipboard',
+      `%${marker}%`,
+    ]).length === 1,
+    'marker capture should exist before delete',
+  );
+
+  // 插入一条 2 小时前的旧记录：物理删除最近 1 小时时不应受影响
+  const oldId = `cap-e2e-old-${runId}`;
+  dbExec(
+    `INSERT OR REPLACE INTO captures (id, created_at, kind, source_label, title, detail, meta_json, redactions)
+     VALUES (?, ?, 'clipboard', '剪贴板', '两小时前的旧记录', 'old', NULL, 0)`,
+    [oldId, new Date(Date.now() - 2 * 3600_000).toISOString()],
+  );
+  const preDelete = Number(dbQuery('SELECT COUNT(*) AS c FROM captures')[0].c);
+  const result = await page.evaluate(() => window.chronolens.deleteCapturesLastHour());
+  assert.ok(result.deleted >= 1, 'expected deleted captures');
+  assert.equal(result.status.counts.total, 1, 'only the old capture should remain');
+  const remaining = dbQuery('SELECT id, title FROM captures');
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].id, oldId);
+
+  // 物理删除校验：数据库文件与 WAL 中不应残留被删标记字节
+  for (const filename of ['chronolens.db', 'chronolens.db-wal']) {
+    const filePath = path.join(dataDir, filename);
+    if (!fs.existsSync(filePath)) continue;
+    const bytes = fs.readFileSync(filePath);
+    assert.ok(
+      !bytes.includes(Buffer.from(marker)),
+      `${filename} still contains deleted capture bytes`,
+    );
+  }
+  console.log(
+    `  bookmark=${bmRow.title.slice(0, 18)}… · deleted=${result.deleted}/${preDelete} · old row retained · bytes purged`,
+  );
+});
+
 await step('graceful-close-and-flush', async () => {
   await app.close();
   app = null;
@@ -295,7 +589,15 @@ await step('relaunch-restores-sqlite-state', async () => {
   const info = await page.evaluate(() => window.chronolens.getAppInfo());
   assert.equal(info.counts.nodes, 14);
   assert.equal(info.counts.backups, 1);
-  console.log('  restored nodes:', info.counts.nodes, '| backups:', info.counts.backups);
+  assert.equal(info.counts.captures, 1, 'physical deletion result should survive relaunch');
+  console.log(
+    '  restored nodes:',
+    info.counts.nodes,
+    '| backups:',
+    info.counts.backups,
+    '| captures:',
+    info.counts.captures,
+  );
   await page.screenshot({ path: path.join(shotDir, 'relaunch.png') });
   await app.close();
   app = null;

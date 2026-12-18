@@ -1,7 +1,7 @@
 {
   "name": "chronolens",
   "productName": "ChronoLens",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "ChronoLens（时光切面）— 本地优先的数字足迹与推理线索板",
   "author": "NOICE4456",
@@ -17,7 +17,8 @@
     "desktop:start": "npm run build && npm run electron:build && node scripts/ensure-electron.mjs && electron .",
     "desktop:pack": "npm run build && npm run electron:build && node scripts/ensure-electron.mjs && electron-builder --dir",
     "desktop:dist": "npm run build && npm run electron:build && node scripts/ensure-electron.mjs && electron-builder --win nsis",
-    "desktop:e2e": "npm run build && npm run electron:build && node scripts/desktop-e2e.mjs"
+    "collector:test": "node scripts/collector-unit.mjs",
+    "desktop:e2e": "npm run build && npm run electron:build && node scripts/collector-unit.mjs && node scripts/desktop-e2e.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

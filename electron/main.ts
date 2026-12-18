@@ -4,13 +4,16 @@ import {
   app,
   BrowserWindow,
   Menu,
+  Notification,
   dialog,
   shell,
 } from 'electron';
+import { CollectorService } from './collector/service';
 import { LocalDatabase } from './db';
 import { registerIpcHandlers } from './ipc';
 import { createLogger, type Logger } from './logger';
 import { ensureAppDirs, resolveAppPaths } from './paths';
+import { TrayController } from './tray';
 
 app.setName('ChronoLens');
 
@@ -23,7 +26,38 @@ if (process.env.CHRONOLENS_ENABLE_GPU !== '1') {
 
 let mainWindow: BrowserWindow | null = null;
 let database: LocalDatabase | null = null;
+let collector: CollectorService | null = null;
+let trayController: TrayController | null = null;
 let logger: Logger = createLogger();
+let isQuitting = false;
+let closeHintShown = false;
+
+function showNotice(body: string): void {
+  logger.info('Notice shown', { body });
+  try {
+    if (Notification.isSupported()) {
+      new Notification({ title: 'ChronoLens', body, silent: false }).show();
+    }
+  } catch (error) {
+    logger.warn('Notification failed', { error: String(error) });
+  }
+}
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    mainWindow = createMainWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function hideMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.hide();
+  logger.info('Main window hidden to tray');
+}
 
 function resolveDataDir(): string {
   const override = process.env.CHRONOLENS_DATA_DIR?.trim();
@@ -61,6 +95,18 @@ function createMainWindow(): BrowserWindow {
   win.once('ready-to-show', () => {
     win.show();
     logger.info('Main window shown');
+  });
+
+  // 关闭窗口时隐藏到托盘继续后台采集；从托盘「退出」或显式退出时真正关闭
+  win.on('close', (event) => {
+    if (isQuitting || process.env.CHRONOLENS_CLOSE_TO_TRAY === '0') return;
+    event.preventDefault();
+    win.hide();
+    logger.info('Main window hidden to tray');
+    if (!closeHintShown) {
+      closeHintShown = true;
+      showNotice('ChronoLens 已隐藏到托盘，采集继续在后台运行');
+    }
   });
 
   win.on('closed', () => {
@@ -108,10 +154,7 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+    showMainWindow();
   });
 
   app.whenReady().then(() => {
@@ -132,7 +175,16 @@ if (!gotSingleInstanceLock) {
 
     try {
       database = new LocalDatabase(paths, logger);
-      registerIpcHandlers(database, logger);
+      collector = new CollectorService({
+        db: database,
+        logger,
+        dataDir: paths.dataDir,
+        getParentWindow: () =>
+          mainWindow && !mainWindow.isDestroyed() ? mainWindow : null,
+        onStatusChanged: (status) => trayController?.update(status),
+        onNotice: (body) => showNotice(body),
+      });
+      registerIpcHandlers(database, logger, collector);
     } catch (error) {
       logger.error('Failed to initialize local database', error);
       dialog.showErrorBox(
@@ -146,10 +198,25 @@ if (!gotSingleInstanceLock) {
     }
 
     mainWindow = createMainWindow();
+    trayController = new TrayController({
+      service: collector,
+      logger,
+      getWindow: () => mainWindow,
+      showWindow: showMainWindow,
+      hideWindow: hideMainWindow,
+      quit: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    });
+    trayController.create();
+    collector.start();
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (!mainWindow || mainWindow.isDestroyed()) {
         mainWindow = createMainWindow();
+      } else {
+        showMainWindow();
       }
     });
   }).catch((error) => {
@@ -166,10 +233,15 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('before-quit', () => {
+    isQuitting = true;
     logger.info('ChronoLens exiting');
   });
 
   app.on('will-quit', () => {
+    trayController?.destroy();
+    trayController = null;
+    collector?.stop();
+    collector = null;
     if (database) {
       database.close();
       database = null;

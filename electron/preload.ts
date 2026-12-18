@@ -14,6 +14,19 @@ const bridge: ChronolensBridge = {
   createBackup: () => ipcRenderer.invoke('db:backup'),
   saveExport: (input) => ipcRenderer.invoke('export:save', input),
   openDir: (kind: OpenDirKind) => ipcRenderer.invoke('app:open-dir', kind),
+  getCollectorStatus: () => ipcRenderer.invoke('collector:status'),
+  pauseCollector: (minutes: number) =>
+    ipcRenderer.invoke('collector:pause', minutes),
+  resumeCollector: () => ipcRenderer.invoke('collector:resume'),
+  addWhitelistDir: (dir?: string) =>
+    ipcRenderer.invoke('collector:add-dir', dir),
+  removeWhitelistDir: (dir: string) =>
+    ipcRenderer.invoke('collector:remove-dir', dir),
+  listCaptures: (limit?: number) =>
+    ipcRenderer.invoke('collector:list-captures', { limit }),
+  deleteCapturesLastHour: () =>
+    ipcRenderer.invoke('collector:delete-last-hour'),
+  addBookmark: () => ipcRenderer.invoke('collector:bookmark'),
 };
 
 contextBridge.exposeInMainWorld('chronolens', bridge);

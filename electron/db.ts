@@ -16,6 +16,12 @@ import type {
   SearchEntityType,
 } from '../src/types/bridge';
 import type {
+  CaptureKind,
+  CaptureMeta,
+  CaptureRecord,
+  CollectorConfig,
+} from '../src/types/capture';
+import type {
   CanvasEdge,
   CanvasNode,
   CaseDefinition,
@@ -119,7 +125,34 @@ const MIGRATIONS: ReadonlyArray<{ version: number; name: string; sql: string }> 
       );
     `,
   },
+  {
+    version: 2,
+    name: 'capture_pipeline',
+    sql: `
+      CREATE TABLE captures (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('clipboard', 'file', 'window', 'bookmark')),
+        source_label TEXT NOT NULL,
+        title TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        meta_json TEXT,
+        redactions INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX idx_captures_created ON captures(created_at DESC);
+      CREATE INDEX idx_captures_kind ON captures(kind, created_at);
+    `,
+  },
 ];
+
+const CAPTURE_KINDS: readonly CaptureKind[] = [
+  'clipboard',
+  'file',
+  'window',
+  'bookmark',
+];
+
+const COLLECTOR_CONFIG_KEY = 'collector_config_v1';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -359,6 +392,35 @@ function normalizeIncomingState(raw: unknown): NormalizedIncomingState {
   return { activeCaseId, recording, workspaces };
 }
 
+function rowToCapture(row: DbRow): CaptureRecord {
+  const kindRaw = asString(row.kind);
+  const kind: CaptureKind = (CAPTURE_KINDS as readonly string[]).includes(kindRaw)
+    ? (kindRaw as CaptureKind)
+    : 'clipboard';
+  let meta: CaptureMeta | undefined;
+  const metaRaw = row.meta_json;
+  if (typeof metaRaw === 'string' && metaRaw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(metaRaw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        meta = parsed as CaptureMeta;
+      }
+    } catch {
+      meta = undefined;
+    }
+  }
+  return {
+    id: asString(row.id),
+    createdAt: asString(row.created_at),
+    kind,
+    sourceLabel: asString(row.source_label),
+    title: asString(row.title),
+    detail: asString(row.detail),
+    ...(meta ? { meta } : {}),
+    redactions: asNumber(row.redactions),
+  };
+}
+
 function rowToSearchResult(row: DbRow): DesktopSearchResult {
   const entityType = asString(row.entity_type);
   return {
@@ -391,7 +453,7 @@ export class LocalDatabase {
     fs.mkdirSync(path.dirname(paths.dbPath), { recursive: true });
     this.db = new DatabaseSync(paths.dbPath);
     this.db.exec(
-      'PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;',
+      'PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON;',
     );
     this.sqliteVersion = asString(
       this.get('SELECT sqlite_version() AS version')?.version,
@@ -823,6 +885,112 @@ export class LocalDatabase {
     };
   }
 
+  readCollectorConfig(): CollectorConfig {
+    const fallback: CollectorConfig = {
+      whitelistDirs: [],
+      blacklistProcesses: [],
+      pausedUntil: null,
+    };
+    const raw = this.getSetting(COLLECTOR_CONFIG_KEY, '');
+    if (!raw) return fallback;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return fallback;
+      const input = parsed as Record<string, unknown>;
+      const strings = (value: unknown): string[] =>
+        Array.isArray(value)
+          ? value.filter(
+              (item): item is string =>
+                typeof item === 'string' && item.trim().length > 0,
+            )
+          : [];
+      const pausedUntil =
+        typeof input.pausedUntil === 'string' && input.pausedUntil.trim()
+          ? input.pausedUntil
+          : null;
+      return {
+        whitelistDirs: strings(input.whitelistDirs),
+        blacklistProcesses: strings(input.blacklistProcesses),
+        pausedUntil,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  writeCollectorConfig(config: CollectorConfig): void {
+    this.setSetting(COLLECTOR_CONFIG_KEY, JSON.stringify(config));
+  }
+
+  insertCaptures(records: CaptureRecord[]): number {
+    if (records.length === 0) return 0;
+    const insert = this.db.prepare(
+      `INSERT OR REPLACE INTO captures
+        (id, created_at, kind, source_label, title, detail, meta_json, redactions)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    let count = 0;
+    this.tx(() => {
+      for (const record of records) {
+        const kind = (CAPTURE_KINDS as readonly string[]).includes(record.kind)
+          ? record.kind
+          : 'clipboard';
+        insert.run(
+          record.id,
+          record.createdAt,
+          kind,
+          record.sourceLabel,
+          record.title,
+          record.detail,
+          record.meta ? JSON.stringify(record.meta) : null,
+          Math.max(0, Math.trunc(record.redactions)),
+        );
+        count += 1;
+      }
+    });
+    return count;
+  }
+
+  listCaptures(limit = 50): CaptureRecord[] {
+    const safeLimit = Math.min(500, Math.max(1, Math.trunc(limit)));
+    return this.all(
+      'SELECT * FROM captures ORDER BY created_at DESC, rowid DESC LIMIT ?',
+      safeLimit,
+    ).map(rowToCapture);
+  }
+
+  countCaptures(sinceIso?: string): number {
+    if (sinceIso) {
+      return asNumber(
+        this.get(
+          'SELECT COUNT(*) AS count FROM captures WHERE created_at >= ?',
+          sinceIso,
+        )?.count,
+      );
+    }
+    return asNumber(this.get('SELECT COUNT(*) AS count FROM captures')?.count);
+  }
+
+  /**
+   * 物理删除指定时间之后的采集记录：secure_delete 覆写删除页 → 截断 WAL → VACUUM 重写数据库文件。
+   */
+  deleteCapturesSince(iso: string): number {
+    const result = this.db
+      .prepare('DELETE FROM captures WHERE created_at >= ?')
+      .run(iso);
+    const changes = asNumber(result.changes);
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      this.db.exec('VACUUM');
+    } catch (error) {
+      this.logger.warn('Post-delete compaction failed', { error: String(error) });
+    }
+    if (changes > 0) {
+      this.logger.info('Captures physically deleted', { since: iso, changes });
+    }
+    return changes;
+  }
+
   getAppInfo(appVersion: string, isPackaged: boolean): DesktopAppInfo {
     const count = (table: string): number =>
       asNumber(this.get(`SELECT COUNT(*) AS count FROM ${table}`)?.count);
@@ -841,6 +1009,7 @@ export class LocalDatabase {
       nodes: count('nodes'),
       edges: count('edges'),
       backups,
+      captures: count('captures'),
     };
     const dbSize = fs.existsSync(this.paths.dbPath)
       ? fs.statSync(this.paths.dbPath).size

@@ -1,4 +1,12 @@
 import type { PersistedState } from './chronolens';
+import type {
+  BookmarkResult,
+  CaptureRecord,
+  CollectorConfig,
+  CollectorDeleteResult,
+  CollectorListResult,
+  CollectorStatus,
+} from './capture';
 
 export type OpenDirKind = 'data' | 'backups' | 'exports' | 'attachments' | 'logs';
 
@@ -35,6 +43,7 @@ export interface AppCounts {
   nodes: number;
   edges: number;
   backups: number;
+  captures: number;
 }
 
 export interface DesktopAppInfo {
@@ -123,7 +132,24 @@ export interface ChronolensBridge {
   createBackup: () => Promise<BackupResult>;
   saveExport: (input: SaveExportInput) => Promise<SaveExportResult>;
   openDir: (kind: OpenDirKind) => Promise<OpenDirResult>;
+  getCollectorStatus: () => Promise<CollectorStatus>;
+  pauseCollector: (minutes: number) => Promise<CollectorStatus>;
+  resumeCollector: () => Promise<CollectorStatus>;
+  addWhitelistDir: (dir?: string) => Promise<CollectorStatus>;
+  removeWhitelistDir: (dir: string) => Promise<CollectorStatus>;
+  listCaptures: (limit?: number) => Promise<CollectorListResult>;
+  deleteCapturesLastHour: () => Promise<CollectorDeleteResult>;
+  addBookmark: () => Promise<BookmarkResult>;
 }
+
+export type {
+  BookmarkResult,
+  CaptureRecord,
+  CollectorConfig,
+  CollectorDeleteResult,
+  CollectorListResult,
+  CollectorStatus,
+};
 
 declare global {
   interface Window {

@@ -2,6 +2,54 @@
 
 记录 ChronoLens 的重要变更、验证结果与后续计划。版本号遵循语义化版本，格式参考 Keep a Changelog。
 
+## [v1.3.0] - 2026-12-18
+
+采集管线与隐私网关：低打扰采集、黑名单 + 正则脱敏、环形缓冲批量落库、托盘控制与物理删除。
+
+### 新增
+
+- **采集器**（`electron/collector/`）：
+  - `clipboard.ts`：主进程轮询 `clipboard.readText()`（Electron 45 异步 API），900ms 间隔、400ms 尾沿防抖、启动 / 恢复时以当前剪贴板为基线；超过 20,000 字直接丢弃、落库截断 4,000 字（标题标注「已截断」）。
+  - `files.ts`：白名单目录 `fs.watch` 递归监听（Windows / macOS，Linux 退回顶层），同一路径 1,200ms 防抖合并；仅采集路径 / 动作 / 大小 / mtime，不读取文件内容；忽略 `node_modules`、`.git`、`dist`、`dist-electron`、`release*`、`.vite`、`__pycache__`、`*.log`、`*.tmp`、`*.swp`、`*.lock`、`*-wal` 等噪声；应用数据目录永不监听且拒绝加入白名单。
+  - `activeWindow.ts`：Windows 常驻 PowerShell（`-EncodedCommand` + P/Invoke `user32` 读取前台窗口进程名 / 标题 / PID，1.5s 间隔输出 JSON 行，退出自动重连）；macOS 使用 `osascript`；Linux 使用 `xdotool` + `/proc/<pid>/comm`；不可用时优雅降级不阻塞主流程。
+  - `service.ts`：活跃窗口连续两次轮询一致才落库（过滤 Alt+Tab 过渡窗口），首次快照延迟约 3s；手动书签全局快捷键 `CommandOrControl+Shift+B`，写入当前活跃窗口与脱敏后的剪贴板摘要并立即落盘。
+- **隐私网关**（`privacy.ts`、`gateway.ts`、`ringBuffer.ts`）：
+  - 黑名单：默认 14 类密码管理器 / 凭据管理进程（KeePass / KeePassXC / 1Password / Bitwarden / LastPass / Dashlane / Enpass / RoboForm / Keeper / NordPass / ProtonPass / Authenticator 等）+ 自定义进程配置；无痕 / 隐身 / InPrivate / Incognito / Private Browsing 窗口标题；`.env*`、`.npmrc`、`id_rsa`、`credentials*`、`secrets*`、`*.pem`、`*.key`、`*.p12`、`cookies.sqlite` 等敏感文件名。
+  - 正则脱敏：Bearer Token、JWT、`sk-/pk-/rk-` Key、GitHub / Slack Token、AWS Access Key、Google API Key、URL 内嵌密码、查询参数 Token、`password/token/secret/api_key/... = value` 凭据、PEM 私钥块；仅保存 `[已脱敏]` 占位与命中计数。
+  - 去重与限流：12 秒指纹去重；来源滑窗限额（文件 45/分钟、剪贴板 30/分钟、窗口 120/分钟、书签 30/分钟）。
+  - 内存环形缓冲（容量 400，`RingBuffer` 固定数组实现）→ 每 1.5 秒或满 24 条经 `LocalDatabase.insertCaptures()` 单事务批量写入；失败重新入队 2 秒后重试。
+- **SQLite v2 迁移 `capture_pipeline`**：新增 `captures` 表（`id / created_at / kind / source_label / title / detail / meta_json / redactions` 与时间、类型索引），`getAppInfo().counts.captures`；配置持久化于 `settings.collector_config_v1`；连接开启 `PRAGMA secure_delete = ON`。
+- **物理删除最近 1 小时**：丢弃环形缓冲中最近 1 小时记录 → `DELETE FROM captures WHERE created_at >= cutoff` → `PRAGMA wal_checkpoint(TRUNCATE)` → `VACUUM`，被删记录的字节不再残留于 `chronolens.db` / `-wal`；更早记录保留。
+- **暂停 / 恢复**：`pause(30|60)` 同步停止剪贴板轮询、目录监听、活跃窗口提供者并注销书签快捷键，随后把暂停前缓冲同步落盘；`pausedUntil` 持久化，到点自动恢复；暂停期间任何来源均不产生记录，恢复后剪贴板重新取基线不补采。
+- **系统托盘**（`electron/tray.ts` + `electron/assets/tray-icon.png` / `tray-paused.png`）：状态行（正在采集 / 已暂停至 HH:mm / 最近 1 小时条数）、恢复采集、暂停 30 / 60 分钟、白名单目录（添加… / 每个目录的打开 / 移出）、手动书签、一键物理删除最近 1 小时、显示 / 隐藏主窗口、退出；工具提示与图标随暂停状态切换；主窗口关闭默认隐藏到托盘继续采集（`CHRONOLENS_CLOSE_TO_TRAY=0` 可关闭该行为）。
+- **IPC / preload / 类型**：新增 `collector:status / pause / resume / add-dir / remove-dir / list-captures / delete-last-hour / bookmark` 通道与 `window.chronolens` 对应方法、`src/types/capture.ts`；`scripts/build-electron.mjs` 自动复制托盘资源到 `dist-electron/assets`。
+- **本地数据面板**：新增「采集管线与隐私网关」区域：状态与最近 1 小时计数、暂停 30 / 60 分钟、恢复、书签按钮、白名单目录列表（添加 / 移除）、最近 20 条采集记录（类型标签、时间、脱敏计数、标题、摘要）、物理删除最近 1 小时；表计数网格新增「采集」。
+- **测试与文档**：新增 `scripts/collector-unit.mjs`（`npm run collector:test`）与 `desktop:e2e` 串联；README 更新到 v1.3.0 并新增采集管线章节与 `docs/screenshots/collector.png`。
+
+### 修复
+
+- `DirectoryWatcher.stop()` 原先永久标记实例已销毁，导致「暂停 → 恢复」后再添加白名单目录不会重新监听；现由 `syncDirs()` 重新激活。
+- Electron 45 `clipboard.readText()` 为异步 Promise，剪贴板采集器与书签采集均改为异步读写并防重入。
+
+### 验证
+
+- `npm run build`（`tsc --noEmit` + Vite）与 `npm run electron:build`（esbuild，含托盘资源复制）通过。
+- `npm run collector:test`：**5/5 通过** —— 密码管理器 / 隐身窗口 / 自定义进程 / 敏感文件识别、10 类 Token / Key / 凭据脱敏且不误伤普通文本、环形缓冲容量与删除、网关黑名单拦截 + 暂停 + 去重 + 批量 flush、45 条/分钟文件限流（60 条中接受 45 / 拒绝 15）。
+- `npm run desktop:e2e`：**10/10 通过**（`main.log` 无 ERROR）：
+  1. 既有 6 项（SQLite 初始化 / FTS5 & LIKE 搜索 / 备份 / 导出 / IPC 保存 / 搜索定位 / 重启恢复）全部保持通过；
+  2. `collector-status-tray-and-panel-ui`：托盘创建、快捷键 `Ctrl+Shift+B` 注册成功、面板状态展示、面板按钮暂停 30 分钟 → 恢复；
+  3. `clipboard-debounce-redaction-pause`：50ms 内连续复制 5 次仅落库 1 条（最终内容）、4 处 Token / 密码全部脱敏、25,000 字被忽略、5,000 字截断到 4,001 字、暂停返回瞬间即无新写入、暂停期间复制不落库、恢复后继续采集；
+  4. `whitelist-file-watcher-and-sensitive-filter`：白名单目录生效、同一文件快速写 3 次防抖为 1 条、`a/b/c` 各自记录、`.env` / `secrets.json` / `node_modules` 全部过滤、不保存文件内容、移除目录后不再监听、应用数据目录被拒绝加入；
+  5. `bookmark-and-physical-delete-last-hour`：书签落库；物理删除最近 1 小时（删除 11/12 条）后仅保留 2 小时前旧记录，`chronolens.db` 与 `-wal` 字节中检索不到被删标记；重启后剩余采集记录仍为 1 条。
+- 20 秒空闲挂机观察：仅产生 1 条首次稳定活跃窗口事件（无重复窗口 / 剪贴板 / 文件噪声），`main.log` 约 1.5KB。
+- `electron-builder --dir` 打包通过（含 `dist-electron/assets/tray-*.png`）；打包后的 `ChronoLens.exe` 冒烟：`packaged: true`、托盘创建成功、采集器启动、剪贴板 `password=[已脱敏]` 落库、迁移记录 `initial_schema` + `capture_pipeline`。
+
+### 已知边界
+
+- 活跃窗口采集在 Windows 通过常驻 PowerShell 实现（1.5s 轮询、双帧稳定确认），非原生插件；Linux 依赖 `xdotool`，不可用时自动降级。
+- 采集记录独立存于 `captures` 表，尚未并入时间线画布与 FTS 搜索索引；自定义进程黑名单 / 脱敏规则目前通过配置读取，暂无图形化编辑页。
+- 托盘菜单为 Electron 原生菜单，自动化测试通过同一 `CollectorService` 方法与面板按钮验证，未做原生菜单点击自动化。
+
 ## [v1.2.0] - 2026-12-18
 
 桌面端落地：Electron 壳层 + SQLite（WAL / FTS5）本地底座 + IPC + 目录规范。

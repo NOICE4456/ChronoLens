@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  Bookmark,
   Database,
   Download,
   FolderOpen,
+  FolderPlus,
+  Pause,
+  Play,
   Search,
+  ShieldCheck,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { getDesktopBridge } from '../lib/desktopBridge';
+import type {
+  CaptureRecord,
+  CollectorStatus,
+} from '../types/capture';
 import type {
   DesktopAppInfo,
   DesktopSearchResponse,
@@ -29,6 +40,41 @@ const ENTITY_LABEL: Record<string, string> = {
   hypothesis: '假设',
   conclusion: '结论',
 };
+
+const CAPTURE_KIND_LABEL: Record<string, string> = {
+  clipboard: '剪贴板',
+  file: '文件',
+  window: '窗口',
+  bookmark: '书签',
+};
+
+const CAPTURE_KIND_TONE: Record<string, string> = {
+  clipboard: 'border-line bg-paper text-ink-2',
+  file: 'border-ochre-line bg-ochre-soft text-ochre',
+  window: 'border-accent-line bg-accent-soft text-accent',
+  bookmark: 'border-sage-line bg-sage-soft text-sage',
+};
+
+function formatCaptureTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '--:--:--';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function formatClockLabel(iso: string | null): string {
+  if (!iso) return '--:--';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '--:--';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatShortcutLabel(accelerator: string): string {
+  return accelerator
+    .replace('CommandOrControl', 'Ctrl')
+    .replace(/\+/g, ' + ');
+}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -72,6 +118,14 @@ export function LocalDataModal({
   const [busy, setBusy] = useState<'backup' | 'export' | null>(null);
   const [lastBackup, setLastBackup] = useState<string | null>(null);
   const [lastExport, setLastExport] = useState<string | null>(null);
+  const [collectorStatus, setCollectorStatus] = useState<CollectorStatus | null>(
+    null,
+  );
+  const [captures, setCaptures] = useState<CaptureRecord[]>([]);
+  const [collectorError, setCollectorError] = useState<string | null>(null);
+  const [collectorBusy, setCollectorBusy] = useState<
+    'pause' | 'resume' | 'dir' | 'delete' | 'bookmark' | null
+  >(null);
   const searchSeq = useRef(0);
 
   useEffect(() => {
@@ -130,6 +184,32 @@ export function LocalDataModal({
     return () => window.clearTimeout(timer);
   }, [query, open, bridge]);
 
+  useEffect(() => {
+    if (!open || !bridge) return;
+    let cancelled = false;
+    const refresh = () => {
+      Promise.all([bridge.getCollectorStatus(), bridge.listCaptures(20)])
+        .then(([status, list]) => {
+          if (cancelled) return;
+          setCollectorStatus(status);
+          setCaptures(list.captures);
+          setCollectorError(null);
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setCollectorError(
+            error instanceof Error ? error.message : String(error),
+          );
+        });
+    };
+    refresh();
+    const poll = window.setInterval(refresh, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+    };
+  }, [open, bridge]);
+
   if (!open) return null;
 
   const handleOpenDir = async (kind: OpenDirKind) => {
@@ -176,6 +256,126 @@ export function LocalDataModal({
       if (filePath) setLastExport(filePath);
     } finally {
       setBusy(null);
+    }
+  };
+
+  const refreshCollector = async () => {
+    if (!bridge) return;
+    try {
+      const [status, list] = await Promise.all([
+        bridge.getCollectorStatus(),
+        bridge.listCaptures(20),
+      ]);
+      setCollectorStatus(status);
+      setCaptures(list.captures);
+      setCollectorError(null);
+    } catch (error) {
+      setCollectorError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handlePauseCollector = async (minutes: number) => {
+    if (!bridge || collectorBusy) return;
+    setCollectorBusy('pause');
+    try {
+      const status = await bridge.pauseCollector(minutes);
+      setCollectorStatus(status);
+      onToast(`已暂停采集 ${minutes} 分钟`, 'info');
+    } catch (error) {
+      onToast(
+        `暂停采集失败：${error instanceof Error ? error.message : String(error)}`,
+        'warning',
+      );
+    } finally {
+      setCollectorBusy(null);
+    }
+  };
+
+  const handleResumeCollector = async () => {
+    if (!bridge || collectorBusy) return;
+    setCollectorBusy('resume');
+    try {
+      const status = await bridge.resumeCollector();
+      setCollectorStatus(status);
+      onToast('采集已恢复', 'success');
+    } catch (error) {
+      onToast(
+        `恢复采集失败：${error instanceof Error ? error.message : String(error)}`,
+        'warning',
+      );
+    } finally {
+      setCollectorBusy(null);
+    }
+  };
+
+  const handleAddWhitelistDir = async () => {
+    if (!bridge || collectorBusy) return;
+    setCollectorBusy('dir');
+    try {
+      const status = await bridge.addWhitelistDir();
+      setCollectorStatus(status);
+    } catch (error) {
+      onToast(
+        `添加目录失败：${error instanceof Error ? error.message : String(error)}`,
+        'warning',
+      );
+    } finally {
+      setCollectorBusy(null);
+    }
+  };
+
+  const handleRemoveWhitelistDir = async (dir: string) => {
+    if (!bridge) return;
+    try {
+      const status = await bridge.removeWhitelistDir(dir);
+      setCollectorStatus(status);
+      onToast('已移出白名单目录', 'info');
+    } catch (error) {
+      onToast(
+        `移除目录失败：${error instanceof Error ? error.message : String(error)}`,
+        'warning',
+      );
+    }
+  };
+
+  const handleAddBookmark = async () => {
+    if (!bridge || collectorBusy) return;
+    setCollectorBusy('bookmark');
+    try {
+      const result = await bridge.addBookmark();
+      onToast(
+        result.ok ? '已添加书签' : `未记录书签：${result.reason ?? '未知原因'}`,
+        result.ok ? 'success' : 'info',
+      );
+      await refreshCollector();
+    } catch (error) {
+      onToast(
+        `添加书签失败：${error instanceof Error ? error.message : String(error)}`,
+        'warning',
+      );
+    } finally {
+      setCollectorBusy(null);
+    }
+  };
+
+  const handleDeleteCaptures = async () => {
+    if (!bridge || collectorBusy) return;
+    setCollectorBusy('delete');
+    try {
+      const result = await bridge.deleteCapturesLastHour();
+      setCollectorStatus(result.status);
+      await refreshCollector();
+      onToast(
+        `已物理删除最近 1 小时采集记录（${result.deleted} 条）`,
+        'success',
+      );
+    } catch (error) {
+      onToast(
+        `删除失败：${error instanceof Error ? error.message : String(error)}`,
+        'warning',
+      );
+    } finally {
+      setCollectorBusy(null);
     }
   };
 
@@ -331,6 +531,234 @@ export function LocalDataModal({
         )}
 
         {bridge && (
+          <div
+            data-testid="collector-panel"
+            className="rounded-xl border border-line bg-panel p-3"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${
+                  collectorStatus?.paused
+                    ? 'border-line bg-paper text-muted'
+                    : 'border-sage-line bg-sage-soft text-sage'
+                }`}
+              >
+                <ShieldCheck size={16} />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-bold text-ink">
+                  采集管线与隐私网关
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-muted">
+                  {collectorStatus
+                    ? collectorStatus.paused
+                      ? `已暂停采集 · ${formatClockLabel(collectorStatus.pausedUntil)} 自动恢复`
+                      : `正在采集 · 最近 1 小时 ${collectorStatus.counts.lastHour} 条 · 累计 ${collectorStatus.counts.total} 条`
+                    : '正在读取采集状态…'}
+                </div>
+              </div>
+              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                {collectorStatus?.paused ? (
+                  <button
+                    type="button"
+                    className="btn-primary btn-sm"
+                    disabled={Boolean(collectorBusy)}
+                    onClick={() => handleResumeCollector()}
+                    data-testid="collector-resume"
+                  >
+                    <Play size={13} />
+                    恢复采集
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      disabled={Boolean(collectorBusy) || !collectorStatus}
+                      onClick={() => handlePauseCollector(30)}
+                      data-testid="collector-pause-30"
+                    >
+                      <Pause size={13} />
+                      暂停 30 分钟
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      disabled={Boolean(collectorBusy) || !collectorStatus}
+                      onClick={() => handlePauseCollector(60)}
+                      data-testid="collector-pause-60"
+                    >
+                      <Pause size={13} />
+                      暂停 60 分钟
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  disabled={Boolean(collectorBusy)}
+                  onClick={() => handleAddBookmark()}
+                  data-testid="collector-bookmark"
+                  title={`手动书签（${formatShortcutLabel(collectorStatus?.shortcut ?? 'CommandOrControl+Shift+B')}）`}
+                >
+                  <Bookmark size={13} />
+                  书签
+                </button>
+              </div>
+            </div>
+
+            {collectorError && (
+              <div className="mt-2 rounded-lg border border-brick-line bg-brick-soft px-3 py-2 text-[12px] text-brick">
+                采集状态读取失败：{collectorError}
+              </div>
+            )}
+
+            <div className="mt-2 rounded-lg border border-line bg-paper px-2.5 py-2 text-[11.5px] leading-relaxed text-ink-2">
+              隐私网关：黑名单（密码管理器 / 隐身窗口 / 指定进程，当前{' '}
+              {collectorStatus?.blacklistProcesses.length ?? 0} 项）→ 正则脱敏
+              Token / Key / 凭据 → 内存环形缓冲 → 批量事务写入 SQLite。
+            </div>
+
+            <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+              <div className="min-w-0">
+                <div className="field-label">
+                  <span>白名单目录</span>
+                  <span className="text-[10.5px] font-medium normal-case tracking-normal text-muted">
+                    {collectorStatus?.whitelistDirs.length ?? 0} 个
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {collectorStatus &&
+                    collectorStatus.whitelistDirs.length === 0 && (
+                      <div className="rounded-lg border border-dashed border-line px-2.5 py-2 text-[11.5px] text-muted">
+                        未配置 · 当前仅采集剪贴板 / 活跃窗口 / 书签
+                      </div>
+                    )}
+                  {collectorStatus?.whitelistDirs.map((dir) => (
+                    <div
+                      key={dir}
+                      className="flex items-center gap-1.5 rounded-lg border border-line bg-paper px-2 py-1.5"
+                    >
+                      <span
+                        className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-2"
+                        title={dir}
+                      >
+                        {dir}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`移除白名单目录 ${dir}`}
+                        className="grid h-5 w-5 shrink-0 place-items-center rounded text-muted hover:bg-panel-2 hover:text-brick"
+                        onClick={() => handleRemoveWhitelistDir(dir)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm w-full"
+                    disabled={Boolean(collectorBusy)}
+                    onClick={() => handleAddWhitelistDir()}
+                    data-testid="collector-add-dir"
+                  >
+                    <FolderPlus size={13} />
+                    添加白名单目录…
+                  </button>
+                </div>
+              </div>
+
+              <div className="min-w-0">
+                <div className="field-label">
+                  <span>最近采集</span>
+                  <span className="text-[10.5px] font-medium normal-case tracking-normal text-muted">
+                    {captures.length} 条
+                  </span>
+                </div>
+                <div
+                  className="scroll-slim max-h-[160px] space-y-1 overflow-y-auto pr-1"
+                  data-testid="collector-captures"
+                >
+                  {captures.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-line px-2.5 py-2 text-[11.5px] text-muted">
+                      暂无采集记录。复制一段文本或修改白名单目录中的文件试试。
+                    </div>
+                  ) : (
+                    captures.map((capture) => (
+                      <div
+                        key={capture.id}
+                        className="rounded-lg border border-line bg-paper px-2.5 py-1.5"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`shrink-0 rounded border px-1 py-px font-mono text-[9.5px] font-bold ${
+                              CAPTURE_KIND_TONE[capture.kind] ??
+                              'border-line bg-paper text-ink-2'
+                            }`}
+                          >
+                            {CAPTURE_KIND_LABEL[capture.kind] ?? capture.kind}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted">
+                            {formatCaptureTime(capture.createdAt)}
+                          </span>
+                          {capture.redactions > 0 && (
+                            <span className="shrink-0 rounded border border-sage-line bg-sage-soft px-1 py-px text-[9.5px] font-semibold text-sage">
+                              已脱敏 {capture.redactions}
+                            </span>
+                          )}
+                          <span className="ml-auto min-w-0 truncate text-[10.5px] text-muted">
+                            {capture.sourceLabel}
+                          </span>
+                        </div>
+                        <div
+                          className="mt-1 truncate text-[12px] font-semibold text-ink"
+                          title={capture.title}
+                        >
+                          {capture.title}
+                        </div>
+                        {capture.detail && (
+                          <div className="mt-0.5 line-clamp-2 whitespace-pre-wrap break-all text-[11px] leading-relaxed text-ink-2">
+                            {capture.detail}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
+              <span className="text-[11px] leading-relaxed text-muted">
+                书签快捷键{' '}
+                {formatShortcutLabel(
+                  collectorStatus?.shortcut ?? 'CommandOrControl+Shift+B',
+                )}
+                {collectorStatus
+                  ? collectorStatus.shortcutRegistered
+                    ? ''
+                    : '（未注册）'
+                  : ''}{' '}
+                · 活跃窗口{' '}
+                {collectorStatus?.activeWindowAvailable ? '已连接' : '连接中'}
+              </span>
+              <button
+                type="button"
+                className="btn-secondary btn-sm ml-auto border-brick-line text-brick hover:bg-brick-soft"
+                disabled={Boolean(collectorBusy)}
+                onClick={() => handleDeleteCaptures()}
+                data-testid="collector-delete-hour"
+              >
+                <Trash2 size={13} />
+                {collectorBusy === 'delete'
+                  ? '删除中…'
+                  : '物理删除最近 1 小时'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {bridge && (
           <>
             {infoError && (
               <div className="rounded-xl border border-brick-line bg-brick-soft px-3 py-2 text-[13.5px] text-brick">
@@ -358,7 +786,7 @@ export function LocalDataModal({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
                   {(
                     [
                       ['Case', info.counts.cases],
@@ -367,6 +795,7 @@ export function LocalDataModal({
                       ['节点', info.counts.nodes],
                       ['连线', info.counts.edges],
                       ['备份', info.counts.backups],
+                      ['采集', info.counts.captures],
                     ] as Array<[string, number]>
                   ).map(([label, value]) => (
                     <div

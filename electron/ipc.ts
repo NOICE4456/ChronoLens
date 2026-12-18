@@ -7,6 +7,7 @@ import type {
   SaveExportResult,
 } from '../src/types/bridge';
 import type { LocalDatabase } from './db';
+import type { CollectorService } from './collector/service';
 import type { Logger } from './logger';
 
 function sanitizeExportFilename(raw: unknown): string {
@@ -46,6 +47,7 @@ function writeExportFile(
 export function registerIpcHandlers(
   db: LocalDatabase,
   logger: Logger,
+  collector: CollectorService,
 ): void {
   const paths = db.paths;
   const dirMap: Record<OpenDirKind, string> = {
@@ -108,6 +110,39 @@ export function registerIpcHandlers(
     return { ok: !error, path: target, ...(error ? { error } : {}) };
   });
 
+  ipcMain.handle('collector:status', () => collector.getStatus());
+
+  ipcMain.handle('collector:pause', (_event, minutes: unknown) => {
+    const value =
+      typeof minutes === 'number' && Number.isFinite(minutes) ? minutes : 30;
+    return collector.pause(value);
+  });
+
+  ipcMain.handle('collector:resume', () => collector.resume());
+
+  ipcMain.handle('collector:add-dir', (_event, dir: unknown) =>
+    collector.addWhitelistDir(typeof dir === 'string' ? dir : undefined),
+  );
+
+  ipcMain.handle('collector:remove-dir', (_event, dir: unknown) => {
+    if (typeof dir !== 'string' || !dir.trim()) return collector.getStatus();
+    return collector.removeWhitelistDir(dir);
+  });
+
+  ipcMain.handle('collector:list-captures', (_event, payload: unknown) => {
+    const limit =
+      payload &&
+      typeof payload === 'object' &&
+      typeof (payload as { limit?: unknown }).limit === 'number'
+        ? (payload as { limit: number }).limit
+        : 50;
+    return collector.listCaptures(limit);
+  });
+
+  ipcMain.handle('collector:delete-last-hour', () => collector.deleteLastHour());
+
+  ipcMain.handle('collector:bookmark', () => collector.addBookmark());
+
   logger.info('IPC handlers registered', {
     channels: [
       'app:info',
@@ -118,6 +153,14 @@ export function registerIpcHandlers(
       'db:backup',
       'export:save',
       'app:open-dir',
+      'collector:status',
+      'collector:pause',
+      'collector:resume',
+      'collector:add-dir',
+      'collector:remove-dir',
+      'collector:list-captures',
+      'collector:delete-last-hour',
+      'collector:bookmark',
     ],
   });
 }
