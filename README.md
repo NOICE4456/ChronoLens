@@ -131,7 +131,7 @@ npm run dev
 | --- | --- |
 | 框架 | React 19 + TypeScript 5.7 |
 | 构建工具 | Vite 6 |
-| 样式 | Tailwind CSS 4 + 原生 CSS 变量与少量手写样式 |
+| 样式 | Tailwind CSS 4 + 原生 CSS 变量，白色扁平低饱和主题 |
 | 图标 | lucide-react |
 | 画布 | 原生 DOM + SVG（无重型图编辑依赖） |
 | 状态与持久化 | React 状态 + 浏览器 `localStorage` |
@@ -185,6 +185,14 @@ ChronoLens/
 ## 更新日志
 
 完整开发日志与验证记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+### v1.1.0 · 2026-12-18
+
+- 界面切换为白色扁平主题：暖白底、中性灰文字与低饱和陶土色强调，减少蓝色、深色与高亮色。
+- 移除渐变、彩色光晕、发光阴影与毛玻璃效果，仅保留轻量的抽屉 / 弹窗 / 提示进入动画与录制圆点呼吸。
+- 精简界面文案：品牌副标题「时光切面」、时间切片「5/8」、「监控告警」、切片底部「拖动或点击「加入」画布 / N 游离」、游标提示「拖动联动画布」。
+- 统一抽屉标题并移除 `Inspector ·` 前缀：`EVIDENCE 时间线证据`、`HYPOTHESIS 假设卡`、`EVENT 时间线事件`、`SELECT 已选择 N 个节点`；移除事件 ID 提示，来源标签直接展示。
+- 重新生成 `overview`、`inspector`、`export-preview` 三张浅色界面截图，并同步更新 [CHANGELOG.md](CHANGELOG.md)。
 
 ### v1.0.0 · 2026-12-18
 
